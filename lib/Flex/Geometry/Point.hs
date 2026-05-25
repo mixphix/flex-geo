@@ -1,0 +1,144 @@
+{-# LANGUAGE UndecidableInstances #-}
+
+module Flex.Geometry.Point
+  ( Point (Point, v)
+  , Scalar (..)
+  , lerp
+  , PointUpon (pointUpon)
+  )
+  where
+
+import Flex.Math.Category
+import Flex.Math.Matrix
+import Flex.Math.Module
+import Flex.Math.Numbers
+
+import Data.Bool (Bool)
+import Data.Eq (Eq)
+import Data.Foldable qualified as Data
+import Data.Functor qualified as Data
+import Data.Kind (Type)
+import Data.Monoid (Monoid)
+import Data.Ord (Ord)
+import Data.Traversable qualified as Data
+import Data.Type.Ord
+import GHC.Generics (Generic)
+import GHC.Records (HasField (getField))
+import GHC.TypeNats (KnownNat, Nat)
+import Text.Show (Show)
+
+type Point :: Nat -> Type -> Type
+newtype Point n x = Point {v :: V n x}
+  deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
+instance Morphisms (->) (->) (Point n) where
+  morphism :: (x -> y) -> Point n x -> Point n y
+  morphism = Data.fmap
+instance (KnownNat n) => Folds (->) (->) (Point n) where
+  foldWith :: (Monoid z) => (x -> z) -> Point n x -> z
+  foldWith x_z (Point v) = foldWith x_z v
+instance (KnownNat n) => Traversals (->) (->) (Point n) where
+  traverse :: (Applicative g) => (x -> g y) -> Point n x -> g (Point n y)
+  traverse x_gy (Point v) = morphism Point (traverse x_gy v)
+
+instance (KnownNat n, n > 0) => HasField "x" (Point n x) x where
+  getField :: Point n x -> x
+  getField (Point v) = v ! 0
+instance (KnownNat n, n > 1) => HasField "y" (Point n x) x where
+  getField :: Point n x -> x
+  getField (Point v) = v ! 1
+instance (KnownNat n, n > 2) => HasField "z" (Point n x) x where
+  getField :: Point n x -> x
+  getField (Point v) = v ! 2
+instance (KnownNat n, n > 3) => HasField "w" (Point n x) x where
+  getField :: Point n x -> x
+  getField (Point v) = v ! 3
+
+instance (Addition x x x) => Addition (Point n x) (Point n x) (Point n x) where
+  (+.) :: Point n x -> Point n x -> Point n x
+  Point p0 +. Point p1 = Point (p0 + p1)
+instance (KnownNat n, Additive x) => Additive (Point n x) where
+  zero :: Point n x
+  zero = Point zero
+instance (KnownNat n, AdditiveAbelian x) => AdditiveAbelian (Point n x)
+instance (Subtraction x x x) => Subtraction (Point n x) (Point n x) (Point n x) where
+  (-.) :: Point n x -> Point n x -> Point n x
+  Point p0 -. Point p1 = Point (p0 - p1)
+instance (KnownNat n, AdditiveGroup x) => AdditiveGroup (Point n x) where
+  negative :: Point n x -> Point n x
+  negative (Point p) = Point (negative p)
+instance (Multiplication x x x) => Multiplication x (Point n x) (Point n x) where
+  (*.) :: x -> Point n x -> Point n x
+  k *. Point p = Point (k *. p)
+instance (Multiplication x x x) => Multiplication (Point n x) x (Point n x) where
+  (*.) :: Point n x -> x -> Point n x
+  Point p *. k = Point (p *. k)
+instance (Division x x x) => Division (Point n x) x (Point n x) where
+  (/.) :: Point n x -> x -> Point n x
+  Point p /. k = Point (morphism (/. k) p)
+
+instance (Addition x x x) => Addition (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+  (+.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
+  ScalarP p0 +. ScalarP p1 = ScalarP (p0 + p1)
+instance (Subtraction x x x) => Subtraction (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+  (-.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
+  ScalarP p0 -. ScalarP p1 = ScalarP (p0 - p1)
+instance (Multiplication x x x) => Multiplication (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+  (*.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
+  ScalarP p0 *. ScalarP p1 = ScalarP (p0 * p1)
+instance (Division x x x) => Division (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+  (/.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
+  ScalarP p0 /. ScalarP p1 = ScalarP (p0 / p1)
+instance (Multiplication x x x) => Multiplication (Scalar (Point n x)) (Point n x) (Point n x) where
+  (*.) :: Scalar (Point n x) -> Point n x -> Point n x
+  ScalarP x *. p = x *. p
+instance (Multiplication x x x) => Multiplication (Point n x) (Scalar (Point n x)) (Point n x) where
+  (*.) :: Point n x -> Scalar (Point n x) -> Point n x
+  p *. ScalarP x = p *. x
+instance (Division x x x) => Division (Point n x) (Scalar (Point n x)) (Point n x) where
+  (/.) :: Point n x -> Scalar (Point n x) -> Point n x
+  p /. ScalarP x = p /. x
+instance (Power x Rational x) => Power (Scalar (Point n x)) Rational (Scalar (Point n x)) where
+  (^) :: Scalar (Point n x) -> Rational -> Scalar (Point n x)
+  ScalarP x ^ r = ScalarP (x ^ r)
+
+instance (KnownNat n, Ring x) => Module (Point n x) where
+  newtype Scalar (Point n x) = ScalarP {unScalar :: x}
+    deriving newtype
+      ( Eq
+      , Ord
+      , Show
+      , Conjugate
+      , Additive
+      , AdditiveAbelian
+      , AdditiveGroup
+      , Multiplicative
+      , MultiplicativeAbelian
+      , MultiplicativeGroup
+      , Distributive
+      , Semiring
+      , Ring
+      , Domain
+      , IntegralDomain
+      , Field
+      , Root
+      , Generic
+      )
+instance (KnownNat n, Field x) => Vector (Point n x)
+instance (KnownNat n, Ring x) => Bilinear (Point n x) where
+  (•) :: Point n x -> Point n x -> Scalar (Point n x)
+  Point u • Point v = case u • v of ScalarV x -> ScalarP x
+instance (KnownNat n, Ring x, Conjugate x) => Sesquilinear (Point n x) where
+  (<•>) :: Point n x -> Point n x -> Scalar (Point n x)
+  Point u <•> Point v = case u <•> v of ScalarV x -> ScalarP x
+instance (KnownNat n, Ring x, Conjugate x) => InnerProduct (Point n x)
+
+instance (Addition x x x) => Addition (Point n x) (V n x) (Point n x) where
+  (+.) :: Point n x -> V n x -> Point n x
+  Point p +. v = Point (p + v)
+
+lerp :: (Ring x) => x -> Point n x -> Point n x -> Point n x
+lerp k (Point u) (Point v) = Point (k *. u + (one - k) *. v)
+
+class PointUpon geo n x where
+  pointUpon :: Point n x -> geo -> Bool

@@ -1,0 +1,449 @@
+{-# LANGUAGE UndecidableInstances #-}
+{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
+
+module Flex.Geometry.Intersection where
+
+import Flex.Geometry.Line
+import Flex.Geometry.Plane
+import Flex.Geometry.Point
+import Flex.Geometry.Sphere
+import Flex.Math.LieBracket
+import Flex.Math.Matrix
+import Flex.Math.Module
+import Flex.Math.Numbers
+import Flex.Math.Suspension
+
+import Control.Applicative
+import Control.Monad
+import Data.Bool
+import Data.Eq
+import Data.Function
+import Data.Int (Int)
+import Data.Interval
+import Data.Kind
+import Data.List qualified as List
+import Data.Maybe
+import Data.Ord
+import Data.Proxy (Proxy (Proxy))
+import Data.Tuple
+import GHC.Err (error)
+import GHC.Real (fromIntegral)
+import GHC.TypeNats
+import Text.Show (Show)
+
+class Intersection geo geo' where
+  data Intersect geo geo' :: Type
+  intersection :: geo -> geo' -> Maybe (Intersect geo geo')
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Point n x) (Line n x)
+  where
+  newtype Intersect (Point n x) (Line n x)
+    = PointLineIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Line n x -> Maybe (Intersect (Point n x) (Line n x))
+  intersection p q
+    | pointUpon p q = Just (PointLineIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Point n x) (Segment n x)
+  where
+  newtype Intersect (Point n x) (Segment n x)
+    = PointSegmentIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Segment n x -> Maybe (Intersect (Point n x) (Segment n x))
+  intersection p q
+    | pointUpon p q = Just (PointSegmentIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Line n x) (Line n x)
+  where
+  data Intersect (Line n x) (Line n x)
+    = LineLinePointIntersection (Point n x)
+    | LineLineLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
+  intersection line0 line1 = do
+    sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
+    let rs = rows sys
+        xs = orthogonalize rs
+    case List.filter
+      ((zero /=) . quadrance . snd)
+      (List.zip [0 :: Int ..] xs) of
+      [] -> Nothing
+      [_] -> Just (LineLineLineIntersection line0)
+      (i, _) : (j, _) : _ -> do
+        r <- unrows @2 @2 [rs List.!! i, rs List.!! j]
+        guard (determinant r /= zero)
+        let s =
+              negative
+                ( v2
+                    (line0.through.v ! fromIntegral i - line1.through.v ! fromIntegral i)
+                    (line0.through.v ! fromIntegral j - line1.through.v ! fromIntegral j)
+                )
+            x = system r s
+        Just (LineLinePointIntersection (lineAt line0 (x ! 0)))
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Segment n x) (Line n x)
+  where
+  data Intersect (Segment n x) (Line n x)
+    = SegmentLinePointIntersection (Point n x)
+    | SegmentLineSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Line n x -> Maybe (Intersect (Segment n x) (Line n x))
+  intersection seg line = case intersection seg.line line of
+    Just (LineLineLineIntersection _) -> Just (SegmentLineSegmentIntersection seg)
+    Just (LineLinePointIntersection p)
+      | pointUpon p seg -> Just (SegmentLinePointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Line n x) (Segment n x)
+  where
+  data Intersect (Line n x) (Segment n x)
+    = LineSegmentPointIntersection (Point n x)
+    | LineSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Segment n x -> Maybe (Intersect (Line n x) (Segment n x))
+  intersection line seg = case intersection line seg.line of
+    Just (LineLineLineIntersection _) -> Just (LineSegmentSegmentIntersection seg)
+    Just (LineLinePointIntersection p)
+      | pointUpon p seg -> Just (LineSegmentPointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Segment n x) (Segment n x)
+  where
+  data Intersect (Segment n x) (Segment n x)
+    = SegmentSegmentPointIntersection (Point n x)
+    | SegmentSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Segment n x -> Maybe (Intersect (Segment n x) (Segment n x))
+  intersection seg0 seg1 = case intersection seg0.line seg1.line of
+    Just (LineLineLineIntersection _) -> case (seg0.interval, seg1.interval) of
+      (s0, s1) -> fmap SegmentSegmentSegmentIntersection do
+        int <- s0 `intersect` s1
+        case int of
+          s :--: e -> segment s e
+          _ -> Nothing
+    Just (LineLinePointIntersection p) -> case (seg0.interval, seg1.interval) of
+      (s0, s1)
+        | Meridian p `within` s0 && Meridian p `within` s1 ->
+            Just (SegmentSegmentPointIntersection p)
+        | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Eq x, Root x, Conjugate x) =>
+  Intersection (Point n x) (Sphere n x)
+  where
+  newtype Intersect (Point n x) (Sphere n x)
+    = PointSpherePointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Sphere n x -> Maybe (Intersect (Point n x) (Sphere n x))
+  intersection p sphere
+    | pointUpon p sphere = Just (PointSpherePointIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Line n x) (Sphere n x)
+  where
+  data Intersect (Line n x) (Sphere n x)
+    = LineSphereTangentIntersection (Point n x)
+    | LineSphereTwoPointIntersection (Point n x) (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Sphere n x -> Maybe (Intersect (Line n x) (Sphere n x))
+  intersection line sphere = do
+    let Point cq = sphere.centre - line.through
+        ScalarV a = quadrance line.direction
+        ScalarV h = line.direction <•> cq
+        ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
+        discrim = join (*) h - a * c
+    guard (discrim >= zero)
+    if discrim == zero
+      then Just (LineSphereTangentIntersection (lineAt line (h / a)))
+      else do
+        let sd = 2 √ discrim
+            rt1 = (h - sd) / a
+            rt2 = (h + sd) / a
+        Just (LineSphereTwoPointIntersection (lineAt line rt1) (lineAt line rt2))
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Segment n x) (Sphere n x)
+  where
+  data Intersect (Segment n x) (Sphere n x)
+    = SegmentSphereTangentIntersection (Point n x)
+    | SegmentSpherePointIntersection (Point n x)
+    | SegmentSphereTwoPointIntersection (Point n x) (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Sphere n x -> Maybe (Intersect (Segment n x) (Sphere n x))
+  intersection seg sphere = case intersection seg.line sphere of
+    Just (LineSphereTangentIntersection p)
+      | pointUpon p seg -> Just (SegmentSphereTangentIntersection p)
+      | otherwise -> Nothing
+    Just (LineSphereTwoPointIntersection p q)
+      | pointUpon p seg && pointUpon q seg ->
+          Just (SegmentSphereTwoPointIntersection p q)
+      | pointUpon p seg -> Just (SegmentSpherePointIntersection p)
+      | pointUpon q seg -> Just (SegmentSpherePointIntersection q)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Point n x) (Ball n x)
+  where
+  data Intersect (Point n x) (Ball n x)
+    = PointBallIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Ball n x -> Maybe (Intersect (Point n x) (Ball n x))
+  intersection p ball
+    | pointUpon p ball = Just (PointBallIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Line n x) (Ball n x)
+  where
+  data Intersect (Line n x) (Ball n x)
+    = LineBallTangentIntersection (Point n x)
+    | LineBallSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Ball n x -> Maybe (Intersect (Line n x) (Ball n x))
+  intersection line (Ball sphere) = case intersection line sphere of
+    Just (LineSphereTwoPointIntersection p q) -> LineBallSegmentIntersection <$> segment p q
+    Just (LineSphereTangentIntersection p) -> Just (LineBallTangentIntersection p)
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Segment n x) (Ball n x)
+  where
+  data Intersect (Segment n x) (Ball n x)
+    = SegmentBallTangentIntersection (Point n x)
+    | SegmentBallEndpointIntersection (Point n x)
+    | SegmentBallSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Ball n x -> Maybe (Intersect (Segment n x) (Ball n x))
+  intersection seg0 ball = case intersection seg0.line ball of
+    Just (LineBallSegmentIntersection seg1) -> case (seg0.interval, seg1.interval) of
+      (s0, s1) -> case s0 `intersect` s1 of
+        Just int
+          | fst (lowerBound int) == fst (upperBound int) ->
+              Just (suspension e SegmentBallEndpointIntersection e $ fst (lowerBound int))
+        Just (l :--: u) -> SegmentBallSegmentIntersection <$> segment l u
+        _ -> Nothing
+       where
+        e = error "intersection: infinite segment"
+    Just (LineBallTangentIntersection p)
+      | pointUpon p seg0 -> Just (SegmentBallTangentIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Point n x) (Plane n x)
+  where
+  data Intersect (Point n x) (Plane n x)
+    = PointPlaneIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Plane n x -> Maybe (Intersect (Point n x) (Plane n x))
+  intersection p plane
+    | pointUpon p plane = Just (PointPlaneIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Line n x) (Plane n x)
+  where
+  data Intersect (Line n x) (Plane n x)
+    = LinePlanePointIntersection (Point n x)
+    | LinePlaneLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Plane n x -> Maybe (Intersect (Line n x) (Plane n x))
+  intersection line plane = do
+    let Point tt = line.through - plane.through
+        tt' = projection plane.direction0 tt + projection plane.direction1 tt
+        [w0, w1] = orthogonalize [plane.direction0, plane.direction1]
+        l = projection w0 line.direction + projection w1 line.direction
+    if
+      | quadrance tt == zero && l /= line.direction ->
+          Just (LinePlanePointIntersection line.through)
+      | tt == tt' -> Just (LinePlaneLineIntersection line)
+      | l == line.direction -> Nothing
+      | otherwise -> do
+          sys <-
+            uncolumns @n @3 [negative line.direction, plane.direction0, plane.direction1]
+          let rs = rows sys
+              xs = orthogonalize rs
+          case List.filter
+            ((zero /=) . quadrance . snd)
+            (List.zip [0 :: Int ..] xs) of
+            [] -> Nothing
+            [_] -> Just (LinePlaneLineIntersection line)
+            [_, _] -> Just (LinePlaneLineIntersection line)
+            (i, _) : (j, _) : (k, _) : _ -> do
+              r <- unrows @3 @3 [rs List.!! i, rs List.!! j, rs List.!! k]
+              guard (determinant r /= zero)
+              let x =
+                    system
+                      r
+                      ( v3
+                          (line.through.v ! fromIntegral i - plane.through.v ! fromIntegral i)
+                          (line.through.v ! fromIntegral j - plane.through.v ! fromIntegral j)
+                          (line.through.v ! fromIntegral k - plane.through.v ! fromIntegral k)
+                      )
+              Just (LinePlanePointIntersection (lineAt line (x ! 0)))
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Segment n x) (Plane n x)
+  where
+  data Intersect (Segment n x) (Plane n x)
+    = SegmentPlanePointIntersection (Point n x)
+    | SegmentPlaneSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Plane n x -> Maybe (Intersect (Segment n x) (Plane n x))
+  intersection seg plane = case intersection seg.line plane of
+    Just (LinePlaneLineIntersection _) -> Just (SegmentPlaneSegmentIntersection seg)
+    Just (LinePlanePointIntersection p)
+      | pointUpon p seg -> Just (SegmentPlanePointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
+  Intersection (Plane n x) (Plane n x)
+  where
+  data Intersect (Plane n x) (Plane n x)
+    = PlanePlanePointIntersection (Point n x)
+    | PlanePlaneLineIntersection (Line n x)
+    | PlanePlanePlaneIntersection (Plane n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Plane n x -> Plane n x -> Maybe (Intersect (Plane n x) (Plane n x))
+  intersection plane0 plane1 = do
+    let Point tt = plane0.through - plane1.through
+        tt' = projection plane0.direction0 tt + projection plane0.direction1 tt
+        dm =
+          projection plane0.direction0 plane1.direction0
+            + projection plane0.direction1 plane1.direction0
+        dn =
+          projection plane0.direction0 plane1.direction1
+            + projection plane0.direction1 plane1.direction1
+    if
+      | quadrance tt == zero && dm /= plane1.direction0 && dn /= plane1.direction1 ->
+          Just (PlanePlanePointIntersection plane0.through)
+      | quadrance tt == zero && dm /= plane1.direction0 ->
+          PlanePlaneLineIntersection <$> linePointVector plane0.through plane0.direction0
+      | quadrance tt == zero && dn /= plane1.direction1 ->
+          PlanePlaneLineIntersection <$> linePointVector plane0.through plane1.direction1
+      | tt == tt' && dm == plane1.direction0 && dn == plane1.direction1 ->
+          Just (PlanePlanePlaneIntersection plane0)
+      | dm == plane1.direction0 && dn == plane1.direction1 -> Nothing
+      | otherwise -> do
+          let a0 = plane0.through.v
+              a1 = a0 - plane0.direction0
+              a2 = a0 - plane0.direction1
+              b0 = plane1.through.v
+              b1 = b0 - plane1.direction0
+              b2 = b0 - plane1.direction1
+          sys <- uncolumns @n @4 [a1 - a0, a2 - a1, b0 - b1, b0 - b2]
+          let rs = rows sys
+              xs = orthogonalize rs
+          case List.filter
+            ((zero /=) . quadrance . snd)
+            (List.zip [0 :: Int ..] xs) of
+            [] -> Nothing
+            [_] -> Just (PlanePlanePlaneIntersection plane0)
+            [_, _] -> Just (PlanePlanePlaneIntersection plane0)
+            [(i, _), (j, _), (k, _)] -> do
+              let a03 =
+                    Point $
+                      v3
+                        (plane0.through.v ! fromIntegral i)
+                        (plane0.through.v ! fromIntegral j)
+                        (plane0.through.v ! fromIntegral k)
+                  ad0 =
+                    v3
+                      (plane0.direction0 ! fromIntegral i)
+                      (plane0.direction0 ! fromIntegral j)
+                      (plane0.direction0 ! fromIntegral k)
+                  ad1 =
+                    v3
+                      (plane0.direction1 ! fromIntegral i)
+                      (plane0.direction1 ! fromIntegral j)
+                      (plane0.direction1 ! fromIntegral k)
+                  n0 = ad0 >< ad1
+                  b03 =
+                    Point $
+                      v3
+                        (plane1.through.v ! fromIntegral i)
+                        (plane1.through.v ! fromIntegral j)
+                        (plane1.through.v ! fromIntegral k)
+                  bd0 =
+                    v3
+                      (plane1.direction0 ! fromIntegral i)
+                      (plane1.direction0 ! fromIntegral j)
+                      (plane1.direction0 ! fromIntegral k)
+                  bd1 =
+                    v3
+                      (plane1.direction1 ! fromIntegral i)
+                      (plane1.direction1 ! fromIntegral j)
+                      (plane1.direction1 ! fromIntegral k)
+                  n1 = bd0 >< bd1
+                  dir = n0 >< n1
+                  dir' = vn (natVal (Proxy @n)) \n -> if n `List.elem` fmap fromIntegral [i, j, k] then dir ! n else one
+              a <- planePointVectors a03 ad0 ad1
+              b <- planePointVectors b03 bd0 bd1
+              let d0 = planeEquation a ! 3
+                  d1 = planeEquation b ! 3
+                  p :: V 3 x =
+                    ( ((d0 * (quadrance n1).unScalar) - (d1 * (n0 <•> n1).unScalar)) *. n0
+                        + ((d1 * (quadrance n0).unScalar) - (d0 * (n0 <•> n1).unScalar)) *. n1 ::
+                        V 3 x
+                    )
+                      /. (quadrance n0 * quadrance n1 - join (*) (n0 <•> n1))
+                  p' = vn (natVal (Proxy @n)) \n -> if n `List.elem` fmap fromIntegral [i, j, k] then p ! n else zero
+              PlanePlaneLineIntersection <$> linePointVector (Point p') dir'
+            (i, _) : (j, _) : (k, _) : (l, _) : _ -> do
+              r <- unrows @4 @4 [rs List.!! i, rs List.!! j, rs List.!! k, rs List.!! l]
+              guard (determinant r /= zero)
+              let x =
+                    system
+                      r
+                      ( v4
+                          ((a0 - b0) ! fromIntegral i)
+                          ((a0 - b0) ! fromIntegral j)
+                          ((a0 - b0) ! fromIntegral k)
+                          ((a0 - b0) ! fromIntegral l)
+                      )
+              Just (PlanePlanePointIntersection (planeAt plane0 (x ! 0) (x ! 1)))
