@@ -2,12 +2,14 @@
 
 module Flex.Geometry.Point
   ( Point (Point, v)
+  , pointlike
   , Scalar (..)
   , lerp
   , PointUpon (pointUpon)
   )
   where
 
+import Flex.Math.Basis
 import Flex.Math.Category
 import Flex.Math.Matrix
 import Flex.Math.Module
@@ -18,18 +20,26 @@ import Data.Eq (Eq)
 import Data.Foldable qualified as Data
 import Data.Functor qualified as Data
 import Data.Kind (Type)
-import Data.Monoid (Monoid)
 import Data.Ord (Ord)
 import Data.Traversable qualified as Data
 import Data.Type.Ord
 import GHC.Generics (Generic)
 import GHC.Records (HasField (getField))
-import GHC.TypeNats (KnownNat, Nat)
 import Text.Show (Show)
 
 type Point :: Nat -> Type -> Type
 newtype Point n x = Point {v :: V n x}
-  deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+  deriving
+    ( Eq
+    , Ord
+    , Show
+    , Data.Functor
+    , Data.Foldable
+    , Data.Traversable
+    )
+
+pointlike :: (V n x -> V m y) -> Point n x -> Point m y
+pointlike onV (Point v) = Point (onV v)
 
 instance Morphisms (->) (->) (Point n) where
   morphism :: (x -> y) -> Point n x -> Point n y
@@ -40,6 +50,19 @@ instance (KnownNat n) => Folds (->) (->) (Point n) where
 instance (KnownNat n) => Traversals (->) (->) (Point n) where
   traverse :: (Applicative g) => (x -> g y) -> Point n x -> g (Point n y)
   traverse x_gy (Point v) = morphism Point (traverse x_gy v)
+
+instance (KnownNat n) => Collectable (Point n) where
+  collect :: (Along f) => (x -> Point n y) -> f x -> Point n (f y)
+  collect x_dy fx = Point (collect (v . x_dy) fx)
+instance (KnownNat n) => Tabulation (Point n) where
+  type Table (Point n) = Finite n
+  fromTable :: (Finite n -> x) -> Point n x
+  fromTable f = Point (fromTable f)
+  toTable :: Point n x -> Finite n -> x
+  toTable (Point v) = toTable v
+instance (KnownNat n, Ring x) => Basis (Point n) x where
+  basis :: Finite n -> Point n x
+  basis = Point . basis
 
 instance (KnownNat n, n > 0) => HasField "x" (Point n x) x where
   getField :: Point n x -> x
@@ -101,6 +124,12 @@ instance (Division x x x) => Division (Point n x) (Scalar (Point n x)) (Point n 
 instance (Power x Rational x) => Power (Scalar (Point n x)) Rational (Scalar (Point n x)) where
   (^) :: Scalar (Point n x) -> Rational -> Scalar (Point n x)
   ScalarP x ^ r = ScalarP (x ^ r)
+instance (Absolute x x) => Absolute (Scalar (Point n x)) x where
+  absolute :: Scalar (Point n x) -> x
+  absolute (ScalarP x) = absolute x
+instance (Absolute x x) => Absolute (Scalar (Point n x)) (Scalar (Point n x)) where
+  absolute :: Scalar (Point n x) -> Scalar (Point n x)
+  absolute (ScalarP x) = ScalarP (absolute x)
 
 instance (KnownNat n, Ring x) => Module (Point n x) where
   newtype Scalar (Point n x) = ScalarP {unScalar :: x}
@@ -108,6 +137,7 @@ instance (KnownNat n, Ring x) => Module (Point n x) where
       ( Eq
       , Ord
       , Show
+      , Signed
       , Conjugate
       , Additive
       , AdditiveAbelian
@@ -125,13 +155,6 @@ instance (KnownNat n, Ring x) => Module (Point n x) where
       , Generic
       )
 instance (KnownNat n, Field x) => Vector (Point n x)
-instance (KnownNat n, Ring x) => Bilinear (Point n x) where
-  (•) :: Point n x -> Point n x -> Scalar (Point n x)
-  Point u • Point v = case u • v of ScalarV x -> ScalarP x
-instance (KnownNat n, Ring x, Conjugate x) => Sesquilinear (Point n x) where
-  (<•>) :: Point n x -> Point n x -> Scalar (Point n x)
-  Point u <•> Point v = case u <•> v of ScalarV x -> ScalarP x
-instance (KnownNat n, Ring x, Conjugate x) => InnerProduct (Point n x)
 
 instance (Addition x x x) => Addition (Point n x) (V n x) (Point n x) where
   (+.) :: Point n x -> V n x -> Point n x

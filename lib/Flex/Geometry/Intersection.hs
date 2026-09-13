@@ -18,17 +18,14 @@ import Control.Monad
 import Data.Bool
 import Data.Eq
 import Data.Function
-import Data.Int (Int)
 import Data.Interval
 import Data.Kind
 import Data.List qualified as List
 import Data.Maybe
 import Data.Ord
-import Data.Proxy (Proxy (Proxy))
 import Data.Tuple
 import GHC.Err (error)
 import GHC.Real (fromIntegral)
-import GHC.TypeNats
 import Text.Show (Show)
 
 class Intersection geo geo' where
@@ -77,7 +74,7 @@ instance
         xs = orthogonalize rs
     case List.filter
       ((zero /=) . quadrance . snd)
-      (List.zip [0 :: Int ..] xs) of
+      (List.zip [0 ..] xs) of
       [] -> Nothing
       [_] -> Just (LineLineLineIntersection line0)
       (i, _) : (j, _) : _ -> do
@@ -85,7 +82,7 @@ instance
         guard (determinant r /= zero)
         let s =
               negative
-                ( v2
+                ( V2
                     (line0.through.v ! fromIntegral i - line1.through.v ! fromIntegral i)
                     (line0.through.v ! fromIntegral j - line1.through.v ! fromIntegral j)
                 )
@@ -305,7 +302,7 @@ instance
               xs = orthogonalize rs
           case List.filter
             ((zero /=) . quadrance . snd)
-            (List.zip [0 :: Int ..] xs) of
+            (List.zip [0 ..] xs) of
             [] -> Nothing
             [_] -> Just (LinePlaneLineIntersection line)
             [_, _] -> Just (LinePlaneLineIntersection line)
@@ -315,7 +312,7 @@ instance
               let x =
                     system
                       r
-                      ( v3
+                      ( V3
                           (line.through.v ! fromIntegral i - plane.through.v ! fromIntegral i)
                           (line.through.v ! fromIntegral j - plane.through.v ! fromIntegral j)
                           (line.through.v ! fromIntegral k - plane.through.v ! fromIntegral k)
@@ -381,47 +378,47 @@ instance
               xs = orthogonalize rs
           case List.filter
             ((zero /=) . quadrance . snd)
-            (List.zip [0 :: Int ..] xs) of
+            (List.zip [0 ..] xs) of
             [] -> Nothing
             [_] -> Just (PlanePlanePlaneIntersection plane0)
             [_, _] -> Just (PlanePlanePlaneIntersection plane0)
             [(i, _), (j, _), (k, _)] -> do
               let a03 =
                     Point $
-                      v3
+                      V3
                         (plane0.through.v ! fromIntegral i)
                         (plane0.through.v ! fromIntegral j)
                         (plane0.through.v ! fromIntegral k)
                   ad0 =
-                    v3
+                    V3
                       (plane0.direction0 ! fromIntegral i)
                       (plane0.direction0 ! fromIntegral j)
                       (plane0.direction0 ! fromIntegral k)
                   ad1 =
-                    v3
+                    V3
                       (plane0.direction1 ! fromIntegral i)
                       (plane0.direction1 ! fromIntegral j)
                       (plane0.direction1 ! fromIntegral k)
                   n0 = ad0 >< ad1
                   b03 =
                     Point $
-                      v3
+                      V3
                         (plane1.through.v ! fromIntegral i)
                         (plane1.through.v ! fromIntegral j)
                         (plane1.through.v ! fromIntegral k)
                   bd0 =
-                    v3
+                    V3
                       (plane1.direction0 ! fromIntegral i)
                       (plane1.direction0 ! fromIntegral j)
                       (plane1.direction0 ! fromIntegral k)
                   bd1 =
-                    v3
+                    V3
                       (plane1.direction1 ! fromIntegral i)
                       (plane1.direction1 ! fromIntegral j)
                       (plane1.direction1 ! fromIntegral k)
                   n1 = bd0 >< bd1
                   dir = n0 >< n1
-                  dir' = vn (natVal (Proxy @n)) \n -> if n `List.elem` fmap fromIntegral [i, j, k] then dir ! n else one
+                  dir' = vn @n \n -> if n `List.elem` fmap fromIntegral [i, j, k] then dir ! n else one
               a <- planePointVectors a03 ad0 ad1
               b <- planePointVectors b03 bd0 bd1
               let d0 = planeEquation a ! 3
@@ -432,7 +429,7 @@ instance
                         V 3 x
                     )
                       /. (quadrance n0 * quadrance n1 - join (*) (n0 <•> n1))
-                  p' = vn (natVal (Proxy @n)) \n -> if n `List.elem` fmap fromIntegral [i, j, k] then p ! n else zero
+                  p' = vn @n \n -> if n `List.elem` fmap fromIntegral [i, j, k] then p ! n else zero
               PlanePlaneLineIntersection <$> linePointVector (Point p') dir'
             (i, _) : (j, _) : (k, _) : (l, _) : _ -> do
               r <- unrows @4 @4 [rs List.!! i, rs List.!! j, rs List.!! k, rs List.!! l]
@@ -440,7 +437,7 @@ instance
               let x =
                     system
                       r
-                      ( v4
+                      ( V4
                           ((a0 - b0) ! fromIntegral i)
                           ((a0 - b0) ! fromIntegral j)
                           ((a0 - b0) ! fromIntegral k)

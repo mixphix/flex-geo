@@ -31,14 +31,13 @@ import Data.Maybe
 import Data.Ord (Ord)
 import GHC.Err (error)
 import GHC.Records
-import GHC.TypeNats
 import Text.Show (Show)
 
 type Line :: Nat -> Type -> Type
 data Line n x
   = Line
-  { through :: Point n x
-  , direction :: V n x
+  { through :: !(Point n x)
+  , direction :: !(V n x)
   }
   deriving (Eq, Ord, Show, Data.Functor)
 

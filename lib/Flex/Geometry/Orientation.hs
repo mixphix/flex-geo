@@ -1,6 +1,7 @@
 module Flex.Geometry.Orientation where
 
 import Flex.Geometry.Point
+import Flex.Math.Category
 import Flex.Math.Matrix
 import Flex.Math.Module
 import Flex.Math.Numbers
@@ -9,7 +10,6 @@ import Data.Bool
 import Data.Eq (Eq (..))
 import Data.List qualified as List
 import Data.Ord (Ord (..), Ordering (..), comparing)
-import Data.Semigroup ((<>))
 import Text.Show (Show)
 
 data Orientation
@@ -63,7 +63,7 @@ ccwCompareAroundWith z (Point c) (Point q) (Point r) =
       (False, True) -> GT
  where
   a = c + z
-  b = c + v2 (negative (z ! 1)) (z ! 0)
+  b = c + V2 (negative (z ! 1)) (z ! 0)
 
   onZero d = case orientation (Point c) (Point b) d of
     Counterclockwise -> False
@@ -80,4 +80,4 @@ sortAround ::
   Point 2 x -> [Point 2 x] -> [Point 2 x]
 sortAround centre =
   List.sortBy
-    (ccwCompareAroundWith (v2 one zero) centre <> comparing (quadrature centre))
+    (ccwCompareAroundWith (V2 one zero) centre <> comparing (quadrature centre.v . v))

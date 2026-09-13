@@ -32,11 +32,14 @@ library
   build-depends:
     , base
     , containers
+    , finite-typelits
+    , ghc-typelits-knownnat
     , flex
     , interval-patterns
 
   exposed-modules:
     Flex.Geometry
+    Flex.Geometry.Braid
     Flex.Geometry.Intersection
     Flex.Geometry.Line
     Flex.Geometry.Orientation

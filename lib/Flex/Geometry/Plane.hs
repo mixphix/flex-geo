@@ -30,17 +30,20 @@ import Data.Maybe
 import Data.Ord
 import GHC.Err (error)
 import GHC.Records
-import GHC.TypeNats
 import Text.Show (Show)
 
 type Plane :: Nat -> Type -> Type
 data Plane n x
   = Plane
-  { through :: Point n x
-  , direction0 :: V n x
-  , direction1 :: V n x
+  { through :: !(Point n x)
+  , direction0 :: !(V n x)
+  , direction1 :: !(V n x)
   }
   deriving (Eq, Ord, Show, Data.Functor)
+
+instance Morphisms (->) (->) (Plane n) where
+  morphism :: (x -> y) -> Plane n x -> Plane n y
+  morphism = Data.fmap
 
 planePoints ::
   forall n x.
@@ -106,7 +109,7 @@ instance (Eq x, Ring x) => HasField "normal" (Plane 3 x) (Line 3 x) where
 planeEquation :: (Eq x, Ring x) => Plane 3 x -> V 4 x
 planeEquation plane =
   let line = plane.normal
-   in v4
+   in V4
         (line.direction ! 0)
         (line.direction ! 1)
         (line.direction ! 2)

@@ -18,9 +18,7 @@ import Data.List qualified as List
 import Data.Map (Map)
 import Data.Map qualified as Map
 import Data.Maybe
-import Data.Monoid
 import Data.Ord
-import Data.Semigroup
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Traversable qualified as Data
