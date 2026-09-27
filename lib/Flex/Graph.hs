@@ -1,16 +1,16 @@
 module Flex.Graph where
 
+import Flex.Math
 import Flex.Math.Category
 import Flex.Math.Optics
 
 import Data.Bool
-import Data.Eq
 import Data.Foldable qualified as Data
 import Data.Function (const, fix, flip, ($), (&))
 import Data.Functor qualified as Data
 import Data.Functor.Contravariant (Op (..))
+import Data.Functor.Identity
 import Data.Graph qualified as Data
-import Data.Int
 import Data.IntMap (IntMap)
 import Data.IntMap qualified as IntMap
 import Data.Kind (Constraint, Type)
@@ -18,7 +18,6 @@ import Data.List qualified as List
 import Data.Map (Map)
 import Data.Map qualified as Map
 import Data.Maybe
-import Data.Ord
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Traversable qualified as Data
@@ -26,7 +25,6 @@ import Data.Tree (Tree (..))
 import Data.Tuple
 import GHC.Arr qualified as Array
 import GHC.Err (error)
-import Numeric.Natural (Natural)
 import Text.Show (Show)
 
 --
@@ -78,6 +76,7 @@ class (Vertices gr, Darts gr) => Digraph gr where
 
 head :: (Digraph gr) => gr -> DartIndex gr -> VertexIndex gr
 head = (snd .) . points
+
 tail :: (Digraph gr) => gr -> DartIndex gr -> VertexIndex gr
 tail = (fst .) . points
 
@@ -137,39 +136,48 @@ data Adjacents e v
   , outgoing :: IntMap e
   }
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (Adjacents e) where
   morphism :: (v -> v') -> Adjacents e v -> Adjacents e v'
   morphism v_v' (Adjacents v e) = Adjacents (v_v' v) e
+
 instance Folds (->) (->) (Adjacents e) where
   foldWith :: (Monoid z) => (v -> z) -> Adjacents e v -> z
   foldWith v_z (Adjacents v _) = v_z v
+
 instance Traversals (->) (->) (Adjacents e) where
   traverse ::
     (Applicative g) =>
     (v -> g v') -> Adjacents e v -> g (Adjacents e v')
   traverse v_gv' (Adjacents v e) =
     morphism (`Adjacents` e) (v_gv' v)
+
 instance Morphisms (Ix ()) (->) (Adjacents e) where
   morphism :: Ix () v v' -> Adjacents e v -> Adjacents e v'
   morphism (Ix u_v_v') (Adjacents v e) = Adjacents (u_v_v' () v) e
+
 instance Folds (Ix ()) (->) (Adjacents e) where
   foldWith :: (Monoid z) => Ix () v z -> Adjacents e v -> z
   foldWith (Ix u_v_z) (Adjacents v _) = u_v_z () v
+
 instance Traversals (Ix ()) (->) (Adjacents e) where
   traverse ::
     (Applicative g) =>
     Ix () v (g v') -> Adjacents e v -> g (Adjacents e v')
   traverse (Ix u_v_gv') (Adjacents v e) =
     morphism (`Adjacents` e) (u_v_gv' () v)
+
 instance Morphisms (->) (-->) Adjacents where
   morphism :: (e -> e') -> Adjacents e --> Adjacents e'
   morphism e_e' =
     Transform \(Adjacents v e) -> Adjacents v (morphism e_e' e)
+
 instance Foldable2 Adjacents where
   foldWith2 ::
     (Monoid z) =>
     (e -> z) -> (v -> z) -> Adjacents e v -> z
   foldWith2 e_z v_z (Adjacents v e) = v_z v <> foldWith e_z e
+
 instance Traversable2 Adjacents where
   traverse2 ::
     (Applicative g) =>
@@ -183,6 +191,7 @@ instance Traversable2 Adjacents where
 instance (Semigroup v, Semigroup e) => Semigroup (Adjacents e v) where
   (<>) :: Adjacents e v -> Adjacents e v -> Adjacents e v
   Adjacents v es <> Adjacents v' es' = Adjacents (v <> v') (IntMap.unionWith (<>) es es')
+
 instance (Monoid v, Semigroup e) => Monoid (Adjacents e v) where
   mempty :: Adjacents e v
   mempty = Adjacents mempty IntMap.empty
@@ -197,16 +206,19 @@ type Adjacencies :: Type -> Type -> Type
 newtype Adjacencies e v
   = Adjacencies {getAdjacencies :: IntMap (Adjacents e v)}
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (Adjacencies e) where
   morphism :: forall v v'. (v -> v') -> Adjacencies e v -> Adjacencies e v'
   morphism v_v' (Adjacencies im) = Adjacencies do
     morphism
       (morphism v_v' :: Adjacents e v -> Adjacents e v')
       im
+
 instance Folds (->) (->) (Adjacencies e) where
   foldWith :: forall v z. (Monoid z) => (v -> z) -> Adjacencies e v -> z
   foldWith v_z (Adjacencies im) =
     foldWith (foldWith v_z :: Adjacents e v -> z) im
+
 instance Traversals (->) (->) (Adjacencies e) where
   traverse ::
     forall g v v'.
@@ -216,30 +228,36 @@ instance Traversals (->) (->) (Adjacencies e) where
     traverse
       (traverse v_gv' :: Adjacents e v -> g (Adjacents e v'))
       im
+
 instance Morphisms (Ix Int) (->) (Adjacencies e) where
   morphism :: Ix Int v v' -> Adjacencies e v -> Adjacencies e v'
   morphism (Ix i_v_v') (Adjacencies im) =
     Adjacencies (morphism (Ix (morphism . i_v_v')) im)
+
 instance Folds (Ix Int) (->) (Adjacencies e) where
   foldWith :: (Monoid z) => Ix Int v z -> Adjacencies e v -> z
   foldWith (Ix i_v_z) (Adjacencies im) =
     foldWith (Ix (foldWith . i_v_z)) im
+
 instance Traversals (Ix Int) (->) (Adjacencies e) where
   traverse ::
     (Applicative g) =>
     Ix Int v (g v') -> Adjacencies e v -> g (Adjacencies e v')
   traverse (Ix i_v_gv') (Adjacencies im) = morphism Adjacencies do
     traverse (Ix (traverse . i_v_gv')) im
+
 instance Morphisms (->) (-->) Adjacencies where
   morphism :: forall e e'. (e -> e') -> Adjacencies e --> Adjacencies e'
   morphism e_e' = Transform \(Adjacencies im) -> Adjacencies do
     morphism
       (transform (morphism e_e' :: Adjacents e --> Adjacents e'))
       im
+
 instance Foldable2 Adjacencies where
   foldWith2 :: (Monoid z) => (e -> z) -> (v -> z) -> Adjacencies e v -> z
   foldWith2 e_z v_z (Adjacencies im) =
     foldWith (foldWith2 e_z v_z) im
+
 instance Traversable2 Adjacencies where
   traverse2 ::
     (Applicative g) =>
@@ -250,6 +268,7 @@ instance Traversable2 Adjacencies where
 instance (Semigroup v, Semigroup e) => Semigroup (Adjacencies e v) where
   (<>) :: Adjacencies e v -> Adjacencies e v -> Adjacencies e v
   Adjacencies m <> Adjacencies m' = Adjacencies (IntMap.unionWith (<>) m m')
+
 instance (Monoid v, Semigroup e) => Monoid (Adjacencies e v) where
   mempty :: Adjacencies e v
   mempty = Adjacencies IntMap.empty
@@ -345,9 +364,10 @@ instance EdgeTraversal (Adjacencies e v) (Adjacencies e' v) where
     linkNegatives adj =
       adj
         & darts %@~ \(i, j) e ->
-          if i <= j
-            then fromMaybe (error "linkNegatives: no edge") e
-            else fromMaybe (error "linkNegatives: no edge") (adj ^?! dartAt (j, i))
+          Identity
+            if i <= j
+              then fromMaybe (error "linkNegatives: no edge") e
+              else fromMaybe (error "linkNegatives: no edge") (adj ^?! dartAt (j, i))
 
 instance BidirGraph (Adjacencies e v) where
   twin :: (Int, Int) -> Getter (Adjacencies e v) (Int, Int)
@@ -404,39 +424,48 @@ data IAdjacents i e v = IAdjacents
   , outgoing :: Map i e
   }
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (IAdjacents i e) where
   morphism :: (v -> v') -> IAdjacents i e v -> IAdjacents i e v'
   morphism v_v' (IAdjacents v e) = IAdjacents (v_v' v) e
+
 instance Folds (->) (->) (IAdjacents i e) where
   foldWith :: (Monoid z) => (v -> z) -> IAdjacents i e v -> z
   foldWith v_z (IAdjacents v _) = v_z v
+
 instance Traversals (->) (->) (IAdjacents i e) where
   traverse ::
     (Applicative g) =>
     (v -> g v') -> IAdjacents i e v -> g (IAdjacents i e v')
   traverse v_gv' (IAdjacents v e) =
     morphism (`IAdjacents` e) (v_gv' v)
+
 instance Morphisms (Ix ()) (->) (IAdjacents i e) where
   morphism :: Ix () v v' -> IAdjacents i e v -> IAdjacents i e v'
   morphism (Ix u_v_v') (IAdjacents v e) = IAdjacents (u_v_v' () v) e
+
 instance Folds (Ix ()) (->) (IAdjacents i e) where
   foldWith :: (Monoid z) => Ix () v z -> IAdjacents i e v -> z
   foldWith (Ix u_v_z) (IAdjacents v _) = u_v_z () v
+
 instance Traversals (Ix ()) (->) (IAdjacents i e) where
   traverse ::
     (Applicative g) =>
     Ix () v (g v') -> IAdjacents i e v -> g (IAdjacents i e v')
   traverse (Ix u_v_gv') (IAdjacents v e) =
     morphism (`IAdjacents` e) (u_v_gv' () v)
+
 instance Morphisms (->) (-->) (IAdjacents i) where
   morphism :: (e -> e') -> IAdjacents i e --> IAdjacents i e'
   morphism e_e' =
     Transform \(IAdjacents v e) -> IAdjacents v (morphism e_e' e)
+
 instance Foldable2 (IAdjacents i) where
   foldWith2 ::
     (Monoid z) =>
     (e -> z) -> (v -> z) -> IAdjacents i e v -> z
   foldWith2 e_z v_z (IAdjacents v e) = v_z v <> foldWith e_z e
+
 instance Traversable2 (IAdjacents i) where
   traverse2 ::
     (Applicative g) =>
@@ -450,6 +479,7 @@ instance Traversable2 (IAdjacents i) where
 instance (Ord i, Semigroup v, Semigroup e) => Semigroup (IAdjacents i e v) where
   (<>) :: IAdjacents i e v -> IAdjacents i e v -> IAdjacents i e v
   IAdjacents v es <> IAdjacents v' es' = IAdjacents (v <> v') (Map.unionWith (<>) es es')
+
 instance (Ord i, Monoid v, Semigroup e) => Monoid (IAdjacents i e v) where
   mempty :: IAdjacents i e v
   mempty = IAdjacents mempty Map.empty
@@ -463,16 +493,19 @@ ioutgoingL f (IAdjacents v es) = morphism (IAdjacents v) (f es)
 type IAdjacencies :: Type -> Type -> Type -> Type
 newtype IAdjacencies i e v = IAdjacencies {getIAdjacencies :: Map i (IAdjacents i e v)}
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (IAdjacencies i e) where
   morphism :: forall v v'. (v -> v') -> IAdjacencies i e v -> IAdjacencies i e v'
   morphism v_v' (IAdjacencies im) = IAdjacencies do
     morphism
       (morphism v_v' :: IAdjacents i e v -> IAdjacents i e v')
       im
+
 instance Folds (->) (->) (IAdjacencies i e) where
   foldWith :: forall v z. (Monoid z) => (v -> z) -> IAdjacencies i e v -> z
   foldWith v_z (IAdjacencies im) =
     foldWith (foldWith v_z :: IAdjacents i e v -> z) im
+
 instance Traversals (->) (->) (IAdjacencies i e) where
   traverse ::
     forall g v v'.
@@ -482,30 +515,36 @@ instance Traversals (->) (->) (IAdjacencies i e) where
     traverse
       (traverse v_gv' :: IAdjacents i e v -> g (IAdjacents i e v'))
       im
+
 instance Morphisms (Ix i) (->) (IAdjacencies i e) where
   morphism :: Ix i v v' -> IAdjacencies i e v -> IAdjacencies i e v'
   morphism (Ix i_v_v') (IAdjacencies m) =
     IAdjacencies (morphism (Ix (morphism . i_v_v')) m)
+
 instance Folds (Ix i) (->) (IAdjacencies i e) where
   foldWith :: (Monoid z) => Ix i v z -> IAdjacencies i e v -> z
   foldWith (Ix i_v_z) (IAdjacencies m) =
     foldWith (Ix (foldWith . i_v_z)) m
+
 instance Traversals (Ix i) (->) (IAdjacencies i e) where
   traverse ::
     (Applicative g) =>
     Ix i v (g v') -> IAdjacencies i e v -> g (IAdjacencies i e v')
   traverse (Ix i_v_gv') (IAdjacencies m) = morphism IAdjacencies do
     traverse (Ix (traverse . i_v_gv')) m
+
 instance Morphisms (->) (-->) (IAdjacencies i) where
   morphism :: forall e e'. (e -> e') -> IAdjacencies i e --> IAdjacencies i e'
   morphism e_e' = Transform \(IAdjacencies m) -> IAdjacencies do
     morphism
       (transform (morphism e_e' :: IAdjacents i e --> IAdjacents i e'))
       m
+
 instance Foldable2 (IAdjacencies i) where
   foldWith2 :: (Monoid z) => (e -> z) -> (v -> z) -> IAdjacencies i e v -> z
   foldWith2 e_z v_z (IAdjacencies im) =
     foldWith (foldWith2 e_z v_z) im
+
 instance Traversable2 (IAdjacencies i) where
   traverse2 ::
     (Applicative g) =>
@@ -516,6 +555,7 @@ instance Traversable2 (IAdjacencies i) where
 instance (Ord i, Semigroup v, Semigroup e) => Semigroup (IAdjacencies i e v) where
   (<>) :: IAdjacencies i e v -> IAdjacencies i e v -> IAdjacencies i e v
   IAdjacencies m <> IAdjacencies m' = IAdjacencies (Map.unionWith (<>) m m')
+
 instance (Ord i, Monoid v, Semigroup e) => Monoid (IAdjacencies i e v) where
   mempty :: IAdjacencies i e v
   mempty = IAdjacencies Map.empty
@@ -635,8 +675,8 @@ instance (Ord i) => EdgeTraversal (IAdjacencies i e v) (IAdjacencies i e' v) whe
     linkNegatives :: IAdjacencies i (Maybe e') v -> IAdjacencies i e' v
     linkNegatives adj =
       adj
-        & darts
-          %@~ \(i, j) e ->
+        & darts %@~ \(i, j) e ->
+          Identity
             if i <= j
               then fromMaybe (error "linkNegatives: no edge") e
               else fromMaybe (error "linkNegatives: no edge") (adj ^?! dartAt (j, i))
@@ -787,28 +827,35 @@ graphFromSet s = fromAdjacencies $ foldWith (\(i, j) -> [(i, (), [(j, ())])]) s
 type Multigraph :: Type -> Type -> Type
 newtype Multigraph e v = Multigraph {getMultigraph :: Adjacencies [e] v}
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (Multigraph e) where
   morphism :: (v -> v') -> Multigraph e v -> Multigraph e v'
   morphism v_v' (Multigraph adj) = Multigraph (morphism v_v' adj)
+
 instance Folds (->) (->) (Multigraph e) where
   foldWith :: (Monoid z) => (x -> z) -> Multigraph e x -> z
   foldWith v_z (Multigraph adj) = foldWith v_z adj
+
 instance Traversals (->) (->) (Multigraph e) where
   traverse ::
     (Applicative g) => (v -> g v') -> Multigraph e v -> g (Multigraph e v')
   traverse v_gv' (Multigraph adj) = morphism Multigraph do
     traverse v_gv' adj
+
 instance Morphisms (Ix Int) (->) (Multigraph e) where
   morphism :: Ix Int v v' -> Multigraph e v -> Multigraph e v'
   morphism (Ix i_v_v') (Multigraph adj) = Multigraph (morphism (Ix i_v_v') adj)
+
 instance Folds (Ix Int) (->) (Multigraph e) where
   foldWith :: (Monoid z) => Ix Int v z -> Multigraph e v -> z
   foldWith (Ix i_v_z) (Multigraph adj) = foldWith (Ix i_v_z) adj
+
 instance Traversals (Ix Int) (->) (Multigraph e) where
   traverse ::
     (Applicative g) => Ix Int v (g v') -> Multigraph e v -> g (Multigraph e v')
   traverse (Ix i_v_gv') (Multigraph adj) = morphism Multigraph do
     traverse (Ix i_v_gv') adj
+
 instance Morphisms (->) (-->) Multigraph where
   morphism :: forall e e'. (e -> e') -> Multigraph e --> Multigraph e'
   morphism e_e' = Transform \(Multigraph adj) ->
@@ -819,9 +866,11 @@ instance Morphisms (->) (-->) Multigraph where
           )
           adj
       )
+
 instance Foldable2 Multigraph where
   foldWith2 :: (Monoid z) => (e -> z) -> (v -> z) -> Multigraph e v -> z
   foldWith2 e_z v_z (Multigraph adj) = foldWith2 (foldWith e_z) v_z adj
+
 instance Traversable2 Multigraph where
   traverse2 ::
     (Applicative g) =>
@@ -991,28 +1040,35 @@ ifromMultiAdjacencies = Multigraph . ifromAdjacencies
 type IMultigraph :: Type -> Type -> Type -> Type
 newtype IMultigraph i e v = IMultigraph {getIMultigraph :: IAdjacencies i [e] v}
   deriving (Eq, Ord, Show, Data.Functor, Data.Foldable, Data.Traversable)
+
 instance Morphisms (->) (->) (IMultigraph i e) where
   morphism :: (v -> v') -> IMultigraph i e v -> IMultigraph i e v'
   morphism v_v' (IMultigraph adj) = IMultigraph (morphism v_v' adj)
+
 instance Folds (->) (->) (IMultigraph i e) where
   foldWith :: (Monoid z) => (x -> z) -> IMultigraph i e x -> z
   foldWith v_z (IMultigraph adj) = foldWith v_z adj
+
 instance Traversals (->) (->) (IMultigraph i e) where
   traverse ::
     (Applicative g) => (v -> g v') -> IMultigraph i e v -> g (IMultigraph i e v')
   traverse v_gv' (IMultigraph adj) = morphism IMultigraph do
     traverse v_gv' adj
+
 instance Morphisms (Ix i) (->) (IMultigraph i e) where
   morphism :: Ix i v v' -> IMultigraph i e v -> IMultigraph i e v'
   morphism (Ix i_v_v') (IMultigraph adj) = IMultigraph (morphism (Ix i_v_v') adj)
+
 instance Folds (Ix i) (->) (IMultigraph i e) where
   foldWith :: (Monoid z) => Ix i v z -> IMultigraph i e v -> z
   foldWith (Ix i_v_z) (IMultigraph adj) = foldWith (Ix i_v_z) adj
+
 instance Traversals (Ix i) (->) (IMultigraph i e) where
   traverse ::
     (Applicative g) => Ix i v (g v') -> IMultigraph i e v -> g (IMultigraph i e v')
   traverse (Ix i_v_gv') (IMultigraph adj) = morphism IMultigraph do
     traverse (Ix i_v_gv') adj
+
 instance Morphisms (->) (-->) (IMultigraph i) where
   morphism :: forall e e'. (e -> e') -> IMultigraph i e --> IMultigraph i e'
   morphism e_e' = Transform \(IMultigraph adj) ->
@@ -1023,9 +1079,11 @@ instance Morphisms (->) (-->) (IMultigraph i) where
           )
           adj
       )
+
 instance Foldable2 (IMultigraph i) where
   foldWith2 :: (Monoid z) => (e -> z) -> (v -> z) -> IMultigraph i e v -> z
   foldWith2 e_z v_z (IMultigraph adj) = foldWith2 (foldWith e_z) v_z adj
+
 instance Traversable2 (IMultigraph i) where
   traverse2 ::
     (Applicative g) =>
