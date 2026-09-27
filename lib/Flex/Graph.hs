@@ -93,7 +93,7 @@ bfs ::
   (Set (VertexIndex gr), Tree (VertexIndex gr))
 bfs gr start = morphism (`toTree` start) . bfs' [start]
  where
-  toTree m = fix \go s -> Node s $ morphism go (Map.findWithDefault [] s m)
+  toTree m = fix \rec s -> Node s (morphism rec (Map.findWithDefault [] s m))
   neighs v = gr ^.. outNeighbours v . asIndex
   visit v (remaining, m) =
     let ns = filter (`Set.member` remaining) (neighs v)
@@ -277,9 +277,9 @@ instance Darts (Adjacencies e v) where
 instance DartTraversal (Adjacencies e v) (Adjacencies e' v) where
   darts :: IxTraversal (Int, Int) (Adjacencies e v) (Adjacencies e' v) e e'
   darts pefe' (Adjacencies im) = morphism Adjacencies do
-    traverse
-      ( Ix \i (Adjacents v e) -> morphism (Adjacents v) do
-          traverse (Ix \j -> ixed @(Int, Int) pefe' (i, j)) e
+    itraverse
+      ( \i (Adjacents v e) -> morphism (Adjacents v) do
+          itraverse (\j -> ixed @(Int, Int) pefe' (i, j)) e
       )
       im
 
@@ -306,15 +306,13 @@ instance Digraph (Adjacencies e v) where
         adj
           ^.. incidentEdges' vi
           . asIndex
-          . to \vj ->
-            adj ^?! vertexAt vj
+          . to \vj -> adj ^?! vertexAt vj
     do
       ifolding \adj ->
         adj
           ^.. incidentEdges' vi
           . asIndex
-          . to \vj ->
-            (((vi, vj), vj), adj ^?! vertexAt vj)
+          . to \vj -> (((vi, vj), vj), adj ^?! vertexAt vj)
   outDarts :: Int -> IxFold (Int, Int) (Adjacencies e v) e
   outDarts i f (Adjacencies m) = morphism Adjacencies do
     flip (at i) m \case
@@ -346,11 +344,10 @@ instance EdgeTraversal (Adjacencies e v) (Adjacencies e' v) where
     linkNegatives :: Adjacencies (Maybe e') v -> Adjacencies e' v
     linkNegatives adj =
       adj
-        & darts
-          %@~ \(i, j) e ->
-            if i <= j
-              then fromMaybe (error "linkNegatives: no edge") e
-              else fromMaybe (error "linkNegatives: no edge") (adj ^?! dartAt (j, i))
+        & darts %@~ \(i, j) e ->
+          if i <= j
+            then fromMaybe (error "linkNegatives: no edge") e
+            else fromMaybe (error "linkNegatives: no edge") (adj ^?! dartAt (j, i))
 
 instance BidirGraph (Adjacencies e v) where
   twin :: (Int, Int) -> Getter (Adjacencies e v) (Int, Int)
@@ -385,18 +382,13 @@ instance ConstructableGraph (Adjacencies e v) where
     t (Int, v, h (Int, e)) -> Adjacencies e v
   fromAdjacencies =
     Adjacencies . foldWith \(i, v, es) ->
-      IntMap.singleton
-        i
-        (Adjacents v (foldWith (uncurry IntMap.singleton) es))
+      IntMap.singleton i (Adjacents v (foldWith (uncurry IntMap.singleton) es))
   ifromAdjacencies ::
     (IxTraversable Int t, IxTraversable Int h) =>
     t (v, h e) -> Adjacencies e v
   ifromAdjacencies =
-    Adjacencies
-      . foldWith
-        ( Ix \i (v, es) ->
-            IntMap.singleton i (Adjacents v (foldWith (Ix IntMap.singleton) es))
-        )
+    Adjacencies . ifoldWith \i (v, es) ->
+      IntMap.singleton i (Adjacents v (ifoldWith IntMap.singleton es))
 
 adjacencies :: IntMap (v, IntMap e) -> Adjacencies e v
 adjacencies = Adjacencies . morphism (uncurry Adjacents)
@@ -553,9 +545,9 @@ instance (Ord i) => Darts (IAdjacencies i e v) where
 instance (Ord i) => DartTraversal (IAdjacencies i e v) (IAdjacencies i e' v) where
   darts :: IxTraversal (i, i) (IAdjacencies i e v) (IAdjacencies i e' v) e e'
   darts pefe' (IAdjacencies m) = morphism IAdjacencies do
-    traverse
-      ( Ix \i (IAdjacents v e) -> morphism (IAdjacents v) do
-          traverse (Ix \j -> ixed @(i, i) pefe' (i, j)) e
+    itraverse
+      ( \i (IAdjacents v e) -> morphism (IAdjacents v) do
+          itraverse (\j -> ixed @(i, i) pefe' (i, j)) e
       )
       m
 
@@ -591,7 +583,11 @@ instance (Ord i) => Digraph (IAdjacencies i e v) where
       (Vertex (IAdjacencies i e v))
   outNeighboursByDart vi = conjoined
     do
-      folding \adj -> adj ^.. iincidentEdges' vi . asIndex . to \vj -> adj ^?! vertexAt vj
+      folding \adj ->
+        adj
+          ^.. iincidentEdges' vi
+          . asIndex
+          . to \vj -> adj ^?! vertexAt vj
     do
       ifolding \adj ->
         adj
@@ -684,16 +680,13 @@ instance (Ord i) => ConstructableGraph (IAdjacencies i e v) where
     t (i, v, h (i, e)) -> IAdjacencies i e v
   fromAdjacencies =
     IAdjacencies . foldWith \(i, v, es) ->
-      Map.singleton i $ IAdjacents v (foldWith (uncurry Map.singleton) es)
+      Map.singleton i (IAdjacents v (foldWith (uncurry Map.singleton) es))
   ifromAdjacencies ::
     (IxTraversable i t, IxTraversable i h) =>
     t (v, h e) -> IAdjacencies i e v
   ifromAdjacencies =
-    IAdjacencies
-      . foldWith
-        ( Ix \i (v, es) ->
-            Map.singleton i $ IAdjacents v (foldWith (Ix Map.singleton) es)
-        )
+    IAdjacencies . ifoldWith \i (v, es) ->
+      Map.singleton i (IAdjacents v (ifoldWith Map.singleton es))
 
 iadjacencies :: Map i (v, Map i e) -> IAdjacencies i e v
 iadjacencies = IAdjacencies . morphism (uncurry IAdjacents)
@@ -785,6 +778,9 @@ instance ConstructableGraph Data.Graph where
     ds =
       foldWith pure as >>== Ix \i ((), ns) -> morphism (Ix \j () -> (i, j)) (foldWith pure ns)
     n = foldl (\a (i, j) -> max a (max i j)) 0 ds
+
+graphFromSet :: Set (Int, Int) -> Data.Graph
+graphFromSet s = fromAdjacencies $ foldWith (\(i, j) -> [(i, (), [(j, ())])]) s
 
 --
 
@@ -1159,13 +1155,8 @@ instance (Ord i) => ConstructableGraph (IMultigraph i e v) where
   fromAdjacencies =
     IMultigraph
       . fromAdjacencies
-      . morphism
-        ( \(i, v, es) ->
-            ( i
-            , v
-            , morphism (morphism @_ @_ @(->) @(->) pure) es
-            )
-        )
+      . morphism \(i, v, es) ->
+        (i, v, morphism (morphism @_ @_ @(->) @(->) pure) es)
   ifromAdjacencies ::
     (IxTraversable i t, IxTraversable i h) =>
     t (v, h e) -> IMultigraph i e v

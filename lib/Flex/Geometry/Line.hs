@@ -16,24 +16,20 @@ module Flex.Geometry.Line
   ) where
 
 import Flex.Geometry.Point
-import Flex.Math.Category
-import Flex.Math.Matrix
-import Flex.Math.Numbers
-import Flex.Math.Suspension
+import Flex.Math
+import Flex.Math.Category (type (~>) (OrdArrow))
 
 import Data.Bool
-import Data.Eq (Eq (..))
-import Data.Foldable
 import Data.Functor qualified as Data
 import Data.Interval
 import Data.Kind (Type)
+import Data.List qualified as List
 import Data.Maybe
-import Data.Ord (Ord)
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
 
-type Line :: Nat -> Type -> Type
+type Line :: Natural -> Type -> Type
 data Line n x
   = Line
   { through :: !(Point n x)
@@ -79,9 +75,9 @@ instance
   pointUpon a line =
     let ta = line.through.v - a.v
         td = line.through.v - line.direction
-     in a == line.through || zero `elem` orthogonalize [ta, td]
+     in a == line.through || zero `List.elem` orthogonalize [ta, td]
 
-type HalfLine :: Nat -> Type -> Type
+type HalfLine :: Natural -> Type -> Type
 newtype HalfLine n x = HalfLine {line :: Line n x}
   deriving (Eq, Ord, Show, Data.Functor)
 
@@ -106,13 +102,13 @@ instance
   getField :: HalfLine n x -> x -> Point n x
   getField = halfLineAt
 
-type Segment :: Nat -> Type -> Type
+type Segment :: Natural -> Type -> Type
 newtype Segment n x = Segment {interval :: Interval (Point n x)}
   deriving (Eq, Ord, Show)
 
 instance (KnownNat n) => Morphisms (~>) (->) (Segment n) where
   morphism :: (x ~> y) -> Segment n x -> Segment n y
-  morphism (OrdArrow x_y) (Segment i) = Segment (imap (OrdArrow (morphism x_y)) i)
+  morphism (OrdArrow x_y) (Segment i) = Segment (morphism (OrdArrow (morphism x_y)) i)
 
 segment :: (KnownNat n, Ord x) => Point n x -> Point n x -> Maybe (Segment n x)
 segment p q

@@ -7,27 +7,23 @@ module Flex.Geometry.Point
   , lerp
   , PointUpon (pointUpon)
   )
-  where
+where
 
-import Flex.Math.Basis
+import Flex.Math
 import Flex.Math.Category
-import Flex.Math.Matrix
-import Flex.Math.Module
-import Flex.Math.Numbers
 
 import Data.Bool (Bool)
-import Data.Eq (Eq)
+import Data.Finite (Finite)
 import Data.Foldable qualified as Data
 import Data.Functor qualified as Data
-import Data.Kind (Type)
-import Data.Ord (Ord)
+import Data.Kind (Constraint, Type)
 import Data.Traversable qualified as Data
 import Data.Type.Ord
 import GHC.Generics (Generic)
 import GHC.Records (HasField (getField))
 import Text.Show (Show)
 
-type Point :: Nat -> Type -> Type
+type Point :: Natural -> Type -> Type
 newtype Point n x = Point {v :: V n x}
   deriving
     ( Eq
@@ -100,28 +96,76 @@ instance (Division x x x) => Division (Point n x) x (Point n x) where
   (/.) :: Point n x -> x -> Point n x
   Point p /. k = Point (morphism (/. k) p)
 
-instance (Addition x x x) => Addition (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+instance
+  (Addition x x x) =>
+  Addition
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+  where
   (+.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
   ScalarP p0 +. ScalarP p1 = ScalarP (p0 + p1)
-instance (Subtraction x x x) => Subtraction (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+instance
+  (Subtraction x x x) =>
+  Subtraction
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+  where
   (-.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
   ScalarP p0 -. ScalarP p1 = ScalarP (p0 - p1)
-instance (Multiplication x x x) => Multiplication (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+instance
+  (Multiplication x x x) =>
+  Multiplication
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+  where
   (*.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
   ScalarP p0 *. ScalarP p1 = ScalarP (p0 * p1)
-instance (Division x x x) => Division (Scalar (Point n x)) (Scalar (Point n x)) (Scalar (Point n x)) where
+instance
+  (Division x x x) =>
+  Division
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+    (Scalar (Point n x))
+  where
   (/.) :: Scalar (Point n x) -> Scalar (Point n x) -> Scalar (Point n x)
   ScalarP p0 /. ScalarP p1 = ScalarP (p0 / p1)
-instance (Multiplication x x x) => Multiplication (Scalar (Point n x)) (Point n x) (Point n x) where
+instance
+  (Multiplication x x x) =>
+  Multiplication
+    (Scalar (Point n x))
+    (Point n x)
+    (Point n x)
+  where
   (*.) :: Scalar (Point n x) -> Point n x -> Point n x
   ScalarP x *. p = x *. p
-instance (Multiplication x x x) => Multiplication (Point n x) (Scalar (Point n x)) (Point n x) where
+instance
+  (Multiplication x x x) =>
+  Multiplication
+    (Point n x)
+    (Scalar (Point n x))
+    (Point n x)
+  where
   (*.) :: Point n x -> Scalar (Point n x) -> Point n x
   p *. ScalarP x = p *. x
-instance (Division x x x) => Division (Point n x) (Scalar (Point n x)) (Point n x) where
+instance
+  (Division x x x) =>
+  Division
+    (Point n x)
+    (Scalar (Point n x))
+    (Point n x)
+  where
   (/.) :: Point n x -> Scalar (Point n x) -> Point n x
   p /. ScalarP x = p /. x
-instance (Power x Rational x) => Power (Scalar (Point n x)) Rational (Scalar (Point n x)) where
+instance
+  (Power x Rational x) =>
+  Power
+    (Scalar (Point n x))
+    Rational
+    (Scalar (Point n x))
+  where
   (^) :: Scalar (Point n x) -> Rational -> Scalar (Point n x)
   ScalarP x ^ r = ScalarP (x ^ r)
 instance (Absolute x x) => Absolute (Scalar (Point n x)) x where
@@ -163,5 +207,6 @@ instance (Addition x x x) => Addition (Point n x) (V n x) (Point n x) where
 lerp :: (Ring x) => x -> Point n x -> Point n x -> Point n x
 lerp k (Point u) (Point v) = Point (k *. u + (one - k) *. v)
 
+type PointUpon :: Type -> Natural -> Type -> Constraint
 class PointUpon geo n x where
   pointUpon :: Point n x -> geo -> Bool
