@@ -7,22 +7,15 @@ import Flex.Geometry.Line
 import Flex.Geometry.Plane
 import Flex.Geometry.Point
 import Flex.Geometry.Sphere
+import Flex.Math
 import Flex.Math.LieBracket
 import Flex.Math.Matrix
-import Flex.Math.Module
-import Flex.Math.Numbers
-import Flex.Math.Suspension
 
-import Control.Applicative
-import Control.Monad
 import Data.Bool
-import Data.Eq
-import Data.Function
 import Data.Interval
 import Data.Kind
 import Data.List qualified as List
 import Data.Maybe
-import Data.Ord
 import Data.Tuple
 import GHC.Err (error)
 import GHC.Real (fromIntegral)
@@ -135,7 +128,7 @@ instance
     Segment n x -> Segment n x -> Maybe (Intersect (Segment n x) (Segment n x))
   intersection seg0 seg1 = case intersection seg0.line seg1.line of
     Just (LineLineLineIntersection _) -> case (seg0.interval, seg1.interval) of
-      (s0, s1) -> fmap SegmentSegmentSegmentIntersection do
+      (s0, s1) -> morphism SegmentSegmentSegmentIntersection do
         int <- s0 `intersect` s1
         case int of
           s :--: e -> segment s e
@@ -232,7 +225,7 @@ instance
   intersection ::
     Line n x -> Ball n x -> Maybe (Intersect (Line n x) (Ball n x))
   intersection line (Ball sphere) = case intersection line sphere of
-    Just (LineSphereTwoPointIntersection p q) -> LineBallSegmentIntersection <$> segment p q
+    Just (LineSphereTwoPointIntersection p q) -> morphism LineBallSegmentIntersection (segment p q)
     Just (LineSphereTangentIntersection p) -> Just (LineBallTangentIntersection p)
     Nothing -> Nothing
 
@@ -252,8 +245,8 @@ instance
       (s0, s1) -> case s0 `intersect` s1 of
         Just int
           | fst (lowerBound int) == fst (upperBound int) ->
-              Just (suspension e SegmentBallEndpointIntersection e $ fst (lowerBound int))
-        Just (l :--: u) -> SegmentBallSegmentIntersection <$> segment l u
+              Just (suspension e SegmentBallEndpointIntersection e (fst (lowerBound int)))
+        Just (l :--: u) -> morphism SegmentBallSegmentIntersection (segment l u)
         _ -> Nothing
        where
         e = error "intersection: infinite segment"
@@ -360,9 +353,13 @@ instance
       | quadrance tt == zero && dm /= plane1.direction0 && dn /= plane1.direction1 ->
           Just (PlanePlanePointIntersection plane0.through)
       | quadrance tt == zero && dm /= plane1.direction0 ->
-          PlanePlaneLineIntersection <$> linePointVector plane0.through plane0.direction0
+          morphism
+            PlanePlaneLineIntersection
+            (linePointVector plane0.through plane0.direction0)
       | quadrance tt == zero && dn /= plane1.direction1 ->
-          PlanePlaneLineIntersection <$> linePointVector plane0.through plane1.direction1
+          morphism
+            PlanePlaneLineIntersection
+            (linePointVector plane0.through plane1.direction1)
       | tt == tt' && dm == plane1.direction0 && dn == plane1.direction1 ->
           Just (PlanePlanePlaneIntersection plane0)
       | dm == plane1.direction0 && dn == plane1.direction1 -> Nothing
@@ -383,12 +380,11 @@ instance
             [_] -> Just (PlanePlanePlaneIntersection plane0)
             [_, _] -> Just (PlanePlanePlaneIntersection plane0)
             [(i, _), (j, _), (k, _)] -> do
-              let a03 =
-                    Point $
-                      V3
-                        (plane0.through.v ! fromIntegral i)
-                        (plane0.through.v ! fromIntegral j)
-                        (plane0.through.v ! fromIntegral k)
+              let a03 = Point do
+                    V3
+                      (plane0.through.v ! fromIntegral i)
+                      (plane0.through.v ! fromIntegral j)
+                      (plane0.through.v ! fromIntegral k)
                   ad0 =
                     V3
                       (plane0.direction0 ! fromIntegral i)
@@ -400,12 +396,11 @@ instance
                       (plane0.direction1 ! fromIntegral j)
                       (plane0.direction1 ! fromIntegral k)
                   n0 = ad0 >< ad1
-                  b03 =
-                    Point $
-                      V3
-                        (plane1.through.v ! fromIntegral i)
-                        (plane1.through.v ! fromIntegral j)
-                        (plane1.through.v ! fromIntegral k)
+                  b03 = Point do
+                    V3
+                      (plane1.through.v ! fromIntegral i)
+                      (plane1.through.v ! fromIntegral j)
+                      (plane1.through.v ! fromIntegral k)
                   bd0 =
                     V3
                       (plane1.direction0 ! fromIntegral i)
@@ -418,7 +413,7 @@ instance
                       (plane1.direction1 ! fromIntegral k)
                   n1 = bd0 >< bd1
                   dir = n0 >< n1
-                  dir' = vn @n \n -> if n `List.elem` fmap fromIntegral [i, j, k] then dir ! n else one
+                  dir' = vn @n \n -> if n `List.elem` morphism fromIntegral [i, j, k] then dir ! n else one
               a <- planePointVectors a03 ad0 ad1
               b <- planePointVectors b03 bd0 bd1
               let d0 = planeEquation a ! 3
@@ -429,8 +424,8 @@ instance
                         V 3 x
                     )
                       /. (quadrance n0 * quadrance n1 - join (*) (n0 <•> n1))
-                  p' = vn @n \n -> if n `List.elem` fmap fromIntegral [i, j, k] then p ! n else zero
-              PlanePlaneLineIntersection <$> linePointVector (Point p') dir'
+                  p' = vn @n \n -> if n `List.elem` morphism fromIntegral [i, j, k] then p ! n else zero
+              morphism PlanePlaneLineIntersection (linePointVector (Point p') dir')
             (i, _) : (j, _) : (k, _) : (l, _) : _ -> do
               r <- unrows @4 @4 [rs List.!! i, rs List.!! j, rs List.!! k, rs List.!! l]
               guard (determinant r /= zero)

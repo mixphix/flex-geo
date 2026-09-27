@@ -1,15 +1,11 @@
 module Flex.Geometry.Orientation where
 
 import Flex.Geometry.Point
-import Flex.Math.Category
-import Flex.Math.Matrix
+import Flex.Math
 import Flex.Math.Module
-import Flex.Math.Numbers
 
 import Data.Bool
-import Data.Eq (Eq (..))
 import Data.List qualified as List
-import Data.Ord (Ord (..), Ordering (..), comparing)
 import Text.Show (Show)
 
 data Orientation

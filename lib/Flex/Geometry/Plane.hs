@@ -10,29 +10,25 @@ module Flex.Geometry.Plane
   , planeAt
   , planeNormal
   , planeEquation
-  ) where
-
-import Flex.Geometry.Line
-import Flex.Geometry.Point
-import Flex.Math.Category
-import Flex.Math.LieBracket
-import Flex.Math.Matrix
-import Flex.Math.Module
-import Flex.Math.Numbers
+  )
+where
 
 import Data.Bool
-import Data.Eq
 import Data.Function
 import Data.Functor qualified as Data
 import Data.Kind (Type)
 import Data.List qualified as List
 import Data.Maybe
-import Data.Ord
+import Flex.Geometry.Line
+import Flex.Geometry.Point
+import Flex.Math
+import Flex.Math.LieBracket
+import Flex.Math.Matrix
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
 
-type Plane :: Nat -> Type -> Type
+type Plane :: Natural -> Type -> Type
 data Plane n x
   = Plane
   { through :: !(Point n x)
@@ -87,11 +83,13 @@ instance
   where
   getField :: Plane n x -> x -> x -> Point n x
   getField = planeAt
+
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line0" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
   getField plane =
     fromMaybe (error "Plane.line0: zero") $
       linePointVector plane.through plane.direction0
+
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line1" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
   getField plane =

@@ -2,9 +2,7 @@
 
 module Flex.Geometry.Braid where
 
-import Flex.Math.Category
-import Flex.Math.Function
-import Flex.Math.Numbers
+import Flex.Math
 import Flex.Math.Permutation
 
 import Data.Bool
@@ -12,7 +10,6 @@ import Data.Bounded (Bounded (..))
 import Data.Char (Char)
 import Data.Either
 import Data.Enum (Enum (..))
-import Data.Eq
 import Data.Finite (Finite)
 import Data.Function (fix, flip, on)
 import Data.Kind (Type)

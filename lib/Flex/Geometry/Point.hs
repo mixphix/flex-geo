@@ -10,7 +10,7 @@ module Flex.Geometry.Point
 where
 
 import Flex.Math
-import Flex.Math.Category
+import Flex.Math.Category (Collectable (..), Tabulation (..))
 
 import Data.Bool (Bool)
 import Data.Finite (Finite)

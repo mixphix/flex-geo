@@ -1,17 +1,12 @@
 module Flex.Geometry.Sphere where
 
 import Flex.Geometry.Point
-import Flex.Math.Category
-import Flex.Math.Module
-import Flex.Math.Numbers
+import Flex.Math
 
 import Data.Bool
-import Data.Eq
 import Data.Foldable qualified as Data
 import Data.Functor qualified as Data
-import Data.Ord
 import Data.Traversable qualified as Data
-import GHC.TypeNats (KnownNat)
 import Text.Show (Show)
 
 data Sphere n x = Sphere
