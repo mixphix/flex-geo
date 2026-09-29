@@ -18,6 +18,7 @@ import Data.Enum (Enum (..))
 import Data.Function (const, flip)
 import Data.List1 qualified as List1
 import Data.Maybe
+import Data.Set qualified as Set
 import Data.Tuple
 import Data.Type.Equality (type (~))
 import GHC.Err (error)
@@ -231,10 +232,10 @@ instance
   where
   pointUpon :: Point 2 x -> Polygon (Point 2 x) -> Bool
   pointUpon p poly =
-    let segments = justs (uncurry segmentCO) (poly ^.. outerBoundaryEdges)
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
         Just halfline = do
           halfLinePointVector
             p
-            (if p == centroid poly then V2 one zero else p -. centroid poly)
-        numIntersections = count (isJust . intersection halfline) segments
-     in any (pointUpon p) segments || odd numIntersections
+            if p == centroid poly then V2 one zero else p -. centroid poly
+        numIntersections = Set.fromList (justs (intersection halfline) segments)
+     in any (pointUpon p) segments || odd (Set.size numIntersections)
