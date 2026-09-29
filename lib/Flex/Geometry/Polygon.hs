@@ -182,6 +182,19 @@ class (VertexTraversal gr gr) => OuterBoundary gr where
           let (j, v) = gr ^@. outerBoundaryVertexAt (succ' i)
            in ((i, j), (u, v))
 
+outerBoundaryWithNeighbours ::
+  (OuterBoundary gr, VertexIndex gr ~ Natural) =>
+  IxFold1
+    (VertexIndex gr, (VertexIndex gr, VertexIndex gr))
+    gr
+    (Vertex gr, (Vertex gr, Vertex gr))
+outerBoundaryWithNeighbours = ifolding1 \gr ->
+  let n = lengthOf vertices gr
+   in flip morphism (itoList1Of outerBoundary gr) \(i, u) ->
+        let (j, v) = gr ^@. outerBoundaryVertexAt ((i + n - one) `remainder` n)
+            (k, w) = gr ^@. outerBoundaryVertexAt ((i + n + one) `remainder` n)
+         in ((i, (j, k)), (u, (v, w)))
+
 instance OuterBoundary (Polygon x) where
   outerBoundary :: IxTraversal1' Natural (Polygon x) x
   outerBoundary = conjoined traversed1 (itraversed1 @Natural)
