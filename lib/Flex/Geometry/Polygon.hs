@@ -4,6 +4,8 @@
 module Flex.Geometry.Polygon where
 
 import Flex.Geometry.Components
+import Flex.Geometry.Intersection
+import Flex.Geometry.Line
 import Flex.Geometry.Point
 import Flex.Graph
 import Flex.Math
@@ -16,6 +18,7 @@ import Data.Enum (Enum (..))
 import Data.Function (const, flip)
 import Data.List1 qualified as List1
 import Data.Maybe
+import Data.Tuple
 import Data.Type.Equality (type (~))
 import GHC.Err (error)
 import Text.Show (Show)
@@ -221,3 +224,17 @@ centroid poly =
     /. (three * doubleSignedArea poly)
  where
   three = one + one + one
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  PointUpon (Polygon (Point 2 x)) 2 x
+  where
+  pointUpon :: Point 2 x -> Polygon (Point 2 x) -> Bool
+  pointUpon p poly =
+    let segments = justs (uncurry segmentCO) (poly ^.. outerBoundaryEdges)
+        Just halfline = do
+          halfLinePointVector
+            p
+            (if p == centroid poly then V2 one zero else p -. centroid poly)
+        numIntersections = count (isJust . intersection halfline) segments
+     in any (pointUpon p) segments || odd numIntersections

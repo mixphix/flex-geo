@@ -12,6 +12,7 @@ module Flex.Geometry.Line
   , halfLineAt
   , Segment (interval)
   , segment
+  , segmentCO
   , start
   , end
   , segmentAt
@@ -109,9 +110,7 @@ instance
   where
   pointUpon :: Point n x -> Line n x -> Bool
   pointUpon a line =
-    let ta = line.through.v - a.v
-        td = line.through.v - line.direction
-     in a == line.through || zero `List.elem` orthogonalize [ta, td]
+    a == line.through || zero `List.elem` orthogonalize [line.through -. a, line.direction]
 
 type HalfLine :: Natural -> Type -> Type
 newtype HalfLine n x = HalfLine {line :: Line n x}
@@ -159,6 +158,11 @@ instance (KnownNat n) => Morphisms (~>) (->) (Segment n) where
 segment :: (KnownNat n, Ord x) => Point n x -> Point n x -> Maybe (Segment n x)
 segment p q
   | p /= q = Just (Segment (p :||: q))
+  | otherwise = Nothing
+
+segmentCO :: (KnownNat n, Ord x) => Point n x -> Point n x -> Maybe (Segment n x)
+segmentCO p q
+  | p /= q = Just (Segment (p :|>: q))
   | otherwise = Nothing
 
 instance
