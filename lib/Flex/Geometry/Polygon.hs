@@ -175,11 +175,11 @@ class (VertexTraversal gr gr) => OuterBoundary gr where
     IxFold1 (VertexIndex gr, VertexIndex gr) gr (Vertex gr, Vertex gr)
   default outerBoundaryEdges ::
     (VertexIndex gr ~ Natural) =>
-    IxFold1 (Natural, Natural) gr (Vertex gr, Vertex gr)
-  outerBoundaryEdges = ifolding1 @(Natural, Natural) \gr ->
+    IxFold1 (VertexIndex gr, VertexIndex gr) gr (Vertex gr, Vertex gr)
+  outerBoundaryEdges = ifolding1 \gr ->
     let succ' x = succ x `remainder` lengthOf vertices gr
      in flip morphism (itoList1Of outerBoundary gr) \(i, u) ->
-          let (j, v) = gr ^. outerBoundaryVertexAt (succ' i) . withIndex
+          let (j, v) = gr ^@. outerBoundaryVertexAt (succ' i)
            in ((i, j), (u, v))
 
 instance OuterBoundary (Polygon x) where
@@ -193,3 +193,16 @@ doubleSignedArea ::
   Polygon (Point 2 x) -> x
 doubleSignedArea poly =
   sum [p.x * q.y - q.x * p.y | (p, q) <- poly ^.. outerBoundaryEdges]
+
+centroid ::
+  forall x.
+  (AdditiveAbelian x, Subtraction x x x, Multiplicative x, Division x x x) =>
+  Polygon (Point 2 x) -> Point 2 x
+centroid poly =
+  sum
+    [ (p + q) *. (p.x * q.y - q.x * p.y) :: Point 2 x
+    | (p, q) <- poly ^.. outerBoundaryEdges
+    ]
+    /. (three * doubleSignedArea poly)
+ where
+  three = one + one + one
