@@ -182,7 +182,8 @@ class (VertexTraversal gr gr) => OuterBoundary gr where
     (VertexIndex gr ~ Natural) =>
     IxFold1 (VertexIndex gr, VertexIndex gr) gr (Vertex gr, Vertex gr)
   outerBoundaryEdges = ifolding1 \gr ->
-    let succ' x = succ x `remainder` lengthOf vertices gr
+    let n = lengthOf vertices gr
+        succ' x = succ x `remainder` n
      in flip morphism (itoList1Of outerBoundary gr) \(i, u) ->
           let (j, v) = gr ^@. outerBoundaryVertexAt (succ' i)
            in ((i, j), (u, v))
