@@ -33,7 +33,6 @@ library
     , base
     , containers
     , finite-typelits
-    , ghc-typelits-knownnat
     , flex
     , interval-patterns
     , list1

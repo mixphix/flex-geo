@@ -1,5 +1,3 @@
-{-# LANGUAGE UndecidableInstances #-}
-
 module Flex.Geometry.Line
   ( sameDirection
   , largestInDirection

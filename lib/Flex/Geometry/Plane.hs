@@ -45,29 +45,20 @@ planePoints ::
   forall n x.
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> Point n x -> Point n x -> Maybe (Plane n x)
-planePoints (Point p) (Point q) (Point r) = do
-  let pq = q - p
-      pr = r - p
-  guard
-    ( zero
-        `List.notElem` morphism
-          (morphism (absolute @x @x) :: V n x -> V n x)
-          (orthogonalize [pq, pr])
-    )
-  Just (Plane (Point p) pq pr)
+planePoints (Point p) (Point q) (Point r) =
+  let pq = q - p; pr = r - p in planePointVectors (Point p) pq pr
 
 planePointVectors ::
   forall n x.
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> V n x -> V n x -> Maybe (Plane n x)
 planePointVectors through direction0 direction1 = do
-  guard
-    ( zero
-        `List.notElem` morphism
-          (morphism (absolute @x @x) :: V n x -> V n x)
-          (orthogonalize [direction0, direction1])
-    )
-  Just Plane{..}
+  guard do
+    zero
+      `List.notElem` morphism
+        (morphism (absolute @x @x) :: V n x -> V n x)
+        (orthogonalize [direction0, direction1])
+  pure Plane{..}
 
 planeAt ::
   (Addition x x x, Multiplication x x x) =>
