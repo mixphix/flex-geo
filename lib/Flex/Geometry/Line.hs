@@ -1,7 +1,9 @@
 {-# LANGUAGE UndecidableInstances #-}
 
 module Flex.Geometry.Line
-  ( Line (through, direction)
+  ( sameDirection
+  , largestInDirection
+  , Line (through, direction)
   , linePoints
   , linePointVector
   , lineAt
@@ -25,9 +27,43 @@ import Data.Interval
 import Data.Kind (Type)
 import Data.List qualified as List
 import Data.Maybe
+import Data.Tuple
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
+
+firstNonzero :: (Eq x, Additive x) => V n x -> x
+firstNonzero = foldl (\nz v -> if nz == zero then v else nz) zero
+
+allNonzeroSame :: (Eq x, Additive x) => V n x -> (Bool, x)
+allNonzeroSame v =
+  foldl
+    (\(b, z) l -> (b && l `List.elem` [z, zero], if z == zero then l else z))
+    (True, firstNonzero v)
+    v
+
+sameDirection ::
+  (KnownNat n, Eq x, Additive x, Division x x x, Signed x) =>
+  V n x -> V n x -> Bool
+sameDirection u v =
+  let lambda = liftA2 (\u_ v_ -> if u_ == zero && v_ == zero then zero else u_ / v_) u v
+   in lambda /= zero
+        && fst (allNonzeroSame lambda)
+        && all ((/= Negative) . sign) lambda
+
+largestInDirection ::
+  (KnownNat n, Eq x, AdditiveGroup x, Division x x x, Signed x) =>
+  V n x -> V n x -> V n x -> Maybe (V n x)
+largestInDirection dir u v
+  | sameDirection dir u && sameDirection dir v =
+      let lambdaU = liftA2 (\u_ d_ -> if d_ == zero && u_ == zero then zero else u_ / d_) u dir
+          lambdaV = liftA2 (\v_ d_ -> if d_ == zero && v_ == zero then zero else v_ / d_) v dir
+          lu = snd (allNonzeroSame lambdaU)
+          lv = snd (allNonzeroSame lambdaV)
+       in if max lu lv == lu then Just u else Just v
+  | sameDirection (negative dir) u && sameDirection dir v = Just v
+  | sameDirection (negative dir) v && sameDirection dir u = Just u
+  | otherwise = Nothing
 
 type Line :: Natural -> Type -> Type
 data Line n x
@@ -101,6 +137,16 @@ instance
   where
   getField :: HalfLine n x -> x -> Point n x
   getField = halfLineAt
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
+  PointUpon (HalfLine n x) n x
+  where
+  pointUpon :: Point n x -> HalfLine n x -> Bool
+  pointUpon a halfline =
+    a == halfline.line.through || do
+      pointUpon a halfline.line
+        && sameDirection (a -. halfline.line.through) halfline.line.direction
 
 type Segment :: Natural -> Type -> Type
 newtype Segment n x = Segment {interval :: Interval (Point n x)}

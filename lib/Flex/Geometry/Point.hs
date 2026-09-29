@@ -203,6 +203,9 @@ instance (KnownNat n, Field x) => Vector (Point n x)
 instance (Addition x x x) => Addition (Point n x) (V n x) (Point n x) where
   (+.) :: Point n x -> V n x -> Point n x
   Point p +. v = Point (p + v)
+instance (Subtraction x x x) => Subtraction (Point n x) (Point n x) (V n x) where
+  (-.) :: Point n x -> Point n x -> V n x
+  Point p -. Point q = p - q
 
 lerp :: (Ring x) => x -> Point n x -> Point n x -> Point n x
 lerp k (Point u) (Point v) = Point (k *. u + (one - k) *. v)

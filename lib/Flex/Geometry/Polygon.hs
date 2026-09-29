@@ -1,4 +1,5 @@
 {-# LANGUAGE DefaultSignatures #-}
+{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 module Flex.Geometry.Polygon where
 

@@ -39,6 +39,19 @@ instance
     | otherwise = Nothing
 
 instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
+  Intersection (Point n x) (HalfLine n x)
+  where
+  newtype Intersect (Point n x) (HalfLine n x)
+    = PointHalfLineIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> HalfLine n x -> Maybe (Intersect (Point n x) (HalfLine n x))
+  intersection p q
+    | pointUpon p q = Just (PointHalfLineIntersection p)
+    | otherwise = Nothing
+
+instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
   Intersection (Point n x) (Segment n x)
   where
@@ -83,6 +96,23 @@ instance
         Just (LineLinePointIntersection (lineAt line0 (x ! 0)))
 
 instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (HalfLine n x) (Line n x)
+  where
+  data Intersect (HalfLine n x) (Line n x)
+    = HalfLineLinePointIntersection (Point n x)
+    | HalfLineLineHalfLineIntersection (HalfLine n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfLine n x -> Line n x -> Maybe (Intersect (HalfLine n x) (Line n x))
+  intersection halfline line = case intersection halfline.line line of
+    Just (LineLineLineIntersection _) -> Just (HalfLineLineHalfLineIntersection halfline)
+    Just (LineLinePointIntersection p)
+      | pointUpon p halfline -> Just (HalfLineLinePointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
   Intersection (Segment n x) (Line n x)
   where
@@ -100,6 +130,23 @@ instance
     Nothing -> Nothing
 
 instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Line n x) (HalfLine n x)
+  where
+  data Intersect (Line n x) (HalfLine n x)
+    = LineHalfLinePointIntersection (Point n x)
+    | LineHalfLineHalfLineIntersection (HalfLine n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> HalfLine n x -> Maybe (Intersect (Line n x) (HalfLine n x))
+  intersection line halfline = case intersection line halfline.line of
+    Just (LineLineLineIntersection _) -> Just (LineHalfLineHalfLineIntersection halfline)
+    Just (LineLinePointIntersection p)
+      | pointUpon p halfline -> Just (LineHalfLinePointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
   Intersection (Line n x) (Segment n x)
   where
@@ -113,6 +160,107 @@ instance
     Just (LineLineLineIntersection _) -> Just (LineSegmentSegmentIntersection seg)
     Just (LineLinePointIntersection p)
       | pointUpon p seg -> Just (LineSegmentPointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (HalfLine n x) (HalfLine n x)
+  where
+  data Intersect (HalfLine n x) (HalfLine n x)
+    = HalfLineHalfLinePointIntersection (Point n x)
+    | HalfLineHalfLineSegmentIntersection (Segment n x)
+    | HalfLineHalfLineHalfLineIntersection (HalfLine n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfLine n x -> HalfLine n x -> Maybe (Intersect (HalfLine n x) (HalfLine n x))
+  intersection half0 half1 = case intersection half0.line half1.line of
+    Just (LineLineLineIntersection line)
+      | pointUpon line.through half0 && pointUpon line.through half1 ->
+          if sameDirection half0.line.direction half1.line.direction
+            then
+              morphism
+                HalfLineHalfLineHalfLineIntersection
+                (halfLinePointVector line.through line.direction)
+            else
+              morphism
+                HalfLineHalfLineSegmentIntersection
+                (segment half0.line.through half1.line.through)
+      | pointUpon line.through half0 ->
+          if sameDirection half0.line.direction half1.line.direction
+            then
+              morphism
+                HalfLineHalfLineHalfLineIntersection
+                (halfLinePointVector half1.line.through line.direction)
+            else Nothing
+      | pointUpon line.through half1 ->
+          if sameDirection half0.line.direction half1.line.direction
+            then
+              morphism
+                HalfLineHalfLineHalfLineIntersection
+                (halfLinePointVector half0.line.through line.direction)
+            else Nothing
+      | otherwise -> Nothing
+    Just (LineLinePointIntersection p)
+      | pointUpon p half0 -> Just (HalfLineHalfLinePointIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (HalfLine n x) (Segment n x)
+  where
+  data Intersect (HalfLine n x) (Segment n x)
+    = HalfLineSegmentPointIntersection (Point n x)
+    | HalfLineSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfLine n x -> Segment n x -> Maybe (Intersect (HalfLine n x) (Segment n x))
+  intersection half seg = case intersection half.line seg of
+    Just (LineSegmentPointIntersection p)
+      | pointUpon p half -> Just (HalfLineSegmentPointIntersection p)
+      | otherwise -> Nothing
+    Just (LineSegmentSegmentIntersection _)
+      | pointUpon half.line.through seg ->
+          morphism
+            HalfLineSegmentSegmentIntersection
+            ( segment half.line.through . Point
+                =<< largestInDirection
+                  half.line.direction
+                  (seg.start -. half.line.through)
+                  (seg.end -. half.line.through)
+            )
+      | pointUpon seg.start half && pointUpon seg.end half ->
+          Just (HalfLineSegmentSegmentIntersection seg)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Segment n x) (HalfLine n x)
+  where
+  data Intersect (Segment n x) (HalfLine n x)
+    = SegmentHalfLinePointIntersection (Point n x)
+    | SegmentHalfLineSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> HalfLine n x -> Maybe (Intersect (Segment n x) (HalfLine n x))
+  intersection seg half = case intersection half.line seg of
+    Just (LineSegmentPointIntersection p)
+      | pointUpon p half -> Just (SegmentHalfLinePointIntersection p)
+      | otherwise -> Nothing
+    Just (LineSegmentSegmentIntersection _)
+      | pointUpon half.line.through seg ->
+          morphism
+            SegmentHalfLineSegmentIntersection
+            ( segment half.line.through . Point
+                =<< largestInDirection
+                  half.line.direction
+                  (seg.start -. half.line.through)
+                  (seg.end -. half.line.through)
+            )
+      | pointUpon seg.start half && pointUpon seg.end half ->
+          Just (SegmentHalfLineSegmentIntersection seg)
       | otherwise -> Nothing
     Nothing -> Nothing
 
