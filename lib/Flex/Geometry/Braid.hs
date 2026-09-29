@@ -17,10 +17,10 @@ import Data.List qualified as List
 import Data.Maybe
 import Data.Proxy (Proxy (Proxy))
 import Data.Type.Equality (type (:~:) (Refl), type (~))
-import GHC.TypeNats
+import GHC.TypeNats (decideNat, type (+))
 import Text.Show (Show (show))
 
-type Cross :: Nat -> Type
+type Cross :: Natural -> Type
 data Cross n
   = Over !(Finite n)
   | Under !(Finite n)
@@ -54,7 +54,7 @@ crunchR3 =
 crunch :: (KnownNat n) => [Cross n] -> [Cross n]
 crunch = crunchR2 . crunchR3 . crunchR2
 
-type Braid :: Nat -> Type
+type Braid :: Natural -> Type
 newtype Braid n = Braid {braid :: [Cross n]}
   deriving (Show)
 

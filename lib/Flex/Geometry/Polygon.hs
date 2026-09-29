@@ -26,7 +26,7 @@ polygon :: Lens' (Polygon x) (List1 x)
 polygon =
   lens
     (\(Polygon v) -> toList1Of components v)
-    ( \(Polygon (_ :: V n x)) xs -> case fromList (List1.toList xs) :: Maybe (V n x) of
+    ( \(Polygon (_ :: V n x)) xs -> case fromList @n (List1.toList xs) of
         Nothing -> error "Flex.Geometry.Polygon.polygon: wrong length"
         Just v -> Polygon v
     )
@@ -199,7 +199,8 @@ instance OuterBoundary (Polygon x) where
   outerBoundary :: IxTraversal1' Natural (Polygon x) x
   outerBoundary = conjoined traversed1 (itraversed1 @Natural)
   outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) x
-  outerBoundaryVertexAt i pxfx (Polygon v) = morphism (Polygon . flip (setV i) v) (ixed pxfx i (v ! i))
+  outerBoundaryVertexAt i pxfx (Polygon v) =
+    morphism (Polygon . flip (setV i) v) (ixed pxfx i (v ! i))
 
 doubleSignedArea ::
   (AdditiveAbelian x, Subtraction x x x, Multiplication x x x) =>
