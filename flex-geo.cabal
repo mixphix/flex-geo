@@ -36,6 +36,7 @@ library
     , ghc-typelits-knownnat
     , flex
     , interval-patterns
+    , list1
 
   exposed-modules:
     Flex.Geometry
@@ -46,6 +47,7 @@ library
     Flex.Geometry.Orientation
     Flex.Geometry.Plane
     Flex.Geometry.Point
+    Flex.Geometry.Polygon
     Flex.Geometry.Sphere
 
     Flex.Graph

@@ -1,3 +1,5 @@
+{-# LANGUAGE DefaultSignatures #-}
+
 module Flex.Graph where
 
 import Flex.Math
@@ -23,6 +25,7 @@ import Data.Set qualified as Set
 import Data.Traversable qualified as Data
 import Data.Tree (Tree (..))
 import Data.Tuple
+import Data.Type.Equality (type (~))
 import GHC.Arr qualified as Array
 import GHC.Err (error)
 import Text.Show (Show)
@@ -67,11 +70,32 @@ class (Edges gr) => EdgeTraversal gr gr' where
 
 type Digraph :: Type -> Constraint
 class (Vertices gr, Darts gr) => Digraph gr where
+  {-# MINIMAL
+    points
+    , dartsByPoints
+    , (outNeighboursByDart | outDarts)
+    , twinDartsOf
+    #-}
   points :: gr -> DartIndex gr -> (VertexIndex gr, VertexIndex gr)
   dartsByPoints :: gr -> VertexIndex gr -> VertexIndex gr -> [DartIndex gr]
   outNeighboursByDart ::
     VertexIndex gr -> IxFold (DartIndex gr, VertexIndex gr) gr (Vertex gr)
+  outNeighboursByDart i pvfv gr = (outDarts i . asIndex) otherVtx gr
+   where
+    otherVtx d =
+      let (_, j) = points gr d
+       in morphism (Op \e -> gr ^?! vertexAt (snd $ points gr e)) do
+            ixed pvfv (d, j) (gr ^?! vertexAt j)
   outDarts :: VertexIndex gr -> IxFold (DartIndex gr) gr (Dart gr)
+  default outDarts ::
+    (DartIndex gr ~ (VertexIndex gr, VertexIndex gr)) =>
+    VertexIndex gr -> IxFold (DartIndex gr) gr (Dart gr)
+  outDarts i pdfd gr = (outNeighbours i . asIndex) outDart gr
+   where
+    outDart j =
+      let e = (i, j)
+       in morphism (Op \u -> gr ^?! dartAt (u, j)) do
+            ixed pdfd e (gr ^?! dartAt (i, j))
   twinDartsOf :: DartIndex gr -> Getter gr [DartIndex gr]
 
 head :: (Digraph gr) => gr -> DartIndex gr -> VertexIndex gr

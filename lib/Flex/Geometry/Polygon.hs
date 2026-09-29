@@ -1,0 +1,195 @@
+{-# LANGUAGE DefaultSignatures #-}
+
+module Flex.Geometry.Polygon where
+
+import Flex.Geometry.Components
+import Flex.Geometry.Point
+import Flex.Graph
+import Flex.Math
+import Flex.Math.Category
+import Flex.Math.Matrix
+import Flex.Math.Optics
+
+import Data.Bool
+import Data.Enum (Enum (..))
+import Data.Function (const, flip)
+import Data.List1 qualified as List1
+import Data.Maybe
+import Data.Type.Equality (type (~))
+import GHC.Err (error)
+import Text.Show (Show)
+
+data Polygon x = forall n. (KnownNat n) => Polygon (V n x)
+deriving instance (Show x) => Show (Polygon x)
+
+polygon :: Lens' (Polygon x) (List1 x)
+polygon =
+  lens
+    (\(Polygon v) -> toList1Of components v)
+    ( \(Polygon (_ :: V n x)) xs -> case fromList (List1.toList xs) :: Maybe (V n x) of
+        Nothing -> error "Flex.Geometry.Polygon.polygon: wrong length"
+        Just v -> Polygon v
+    )
+
+instance Morphisms (->) (->) Polygon where
+  morphism :: (x -> y) -> Polygon x -> Polygon y
+  morphism x_y (Polygon v) = Polygon (morphism x_y v)
+instance Folds (->) (->) Polygon where
+  foldWith :: (Monoid z) => (x -> z) -> Polygon x -> z
+  foldWith x_z (Polygon v) = foldWith x_z v
+instance Traversals (->) (->) Polygon where
+  traverse :: (Applicative g) => (x -> g y) -> Polygon x -> g (Polygon y)
+  traverse x_gy (Polygon v) = morphism Polygon (traverse x_gy v)
+instance Folds1 (->) (->) Polygon where
+  foldWith1 :: (Semigroup z) => (x -> z) -> Polygon x -> z
+  foldWith1 x_z (Polygon v) = foldWith1 x_z v
+instance Traversals1 (->) (->) Polygon where
+  traverse1 :: (Apply g) => (x -> g y) -> Polygon x -> g (Polygon y)
+  traverse1 x_gy (Polygon v) = morphism Polygon (traverse1 x_gy v)
+
+instance Morphisms (Ix Natural) (->) Polygon where
+  morphism :: Ix Natural x y -> Polygon x -> Polygon y
+  morphism (Ix i_x_y) (Polygon v) = Polygon (morphism (Ix i_x_y) v)
+instance Folds (Ix Natural) (->) Polygon where
+  foldWith :: (Monoid z) => Ix Natural x z -> Polygon x -> z
+  foldWith (Ix i_x_z) (Polygon v) = foldWith (Ix i_x_z) v
+instance Traversals (Ix Natural) (->) Polygon where
+  traverse :: (Applicative g) => Ix Natural x (g y) -> Polygon x -> g (Polygon y)
+  traverse (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse (Ix i_x_gy) v)
+instance Folds1 (Ix Natural) (->) Polygon where
+  foldWith1 :: (Semigroup z) => Ix Natural x z -> Polygon x -> z
+  foldWith1 (Ix i_x_z) (Polygon v) = foldWith1 (Ix i_x_z) v
+instance Traversals1 (Ix Natural) (->) Polygon where
+  traverse1 :: (Apply g) => Ix Natural x (g y) -> Polygon x -> g (Polygon y)
+  traverse1 (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse1 (Ix i_x_gy) v)
+
+instance Indices (Polygon x) where
+  type Index (Polygon x) = Natural
+  type Value (Polygon x) = x
+  index :: Natural -> Traversal' (Polygon x) x
+  index i pxfx (Polygon (v :: V n x)) = morphism Polygon (index i pxfx v)
+
+instance Vertices (Polygon x) where
+  type VertexIndex (Polygon x) = Natural
+  type Vertex (Polygon x) = x
+  vertexAt :: Natural -> IxTraversal' Natural (Polygon x) x
+  vertexAt n = polygon . iindex n
+
+instance VertexTraversal (Polygon x) (Polygon y) where
+  vertices :: IxTraversal Natural (Polygon x) (Polygon y) x y
+  vertices = conjoined traversed1 (itraversed1 @Natural)
+
+instance Darts (Polygon x) where
+  type DartIndex (Polygon x) = (Natural, Natural)
+  type Dart (Polygon x) = ()
+  dartAt :: (Natural, Natural) -> IxTraversal' (Natural, Natural) (Polygon x) ()
+  dartAt (i, j) pufu poly = morphism (const poly) (ixed pufu (i, j) ())
+
+instance DartTraversal (Polygon x) (Polygon x) where
+  darts :: IxTraversal' (Natural, Natural) (Polygon x) ()
+  darts = conjoined
+    do
+      \u_fu poly ->
+        morphism
+          (const poly)
+          ( vertices @(Polygon x) @(Polygon x)
+              ( \x ->
+                  morphism
+                    (const x)
+                    (u_fu () *> u_fu ())
+              )
+              poly
+          )
+    do
+      \pufu poly ->
+        morphism
+          (const poly)
+          ( vertices @(Polygon x) @(Polygon x)
+              ( Ix \i x ->
+                  morphism
+                    (const x)
+                    (ixed pufu (i, succ i) () *> ixed pufu (succ i, i) ())
+              )
+              poly
+          )
+
+instance Edges (Polygon x) where
+  type EdgeIndex (Polygon x) = Natural
+  type Edge (Polygon x) = ()
+  edgeAt :: Natural -> IxTraversal' Natural (Polygon x) ()
+  edgeAt i pufu poly = morphism (const poly) (ixed pufu i ())
+
+instance EdgeTraversal (Polygon x) (Polygon x) where
+  edges :: IxTraversal' Natural (Polygon x) ()
+  edges = conjoined
+    do
+      \u_fu poly ->
+        morphism
+          (const poly)
+          ( vertices @(Polygon x) @(Polygon x)
+              (\x -> morphism (const x) (u_fu ()))
+              poly
+          )
+    do
+      \pufu poly ->
+        morphism
+          (const poly)
+          ( vertices @(Polygon x) @(Polygon x)
+              (Ix \i x -> morphism (const x) (ixed pufu i ()))
+              poly
+          )
+
+instance Digraph (Polygon x) where
+  points ::
+    Polygon x ->
+    (Natural, Natural) ->
+    (Natural, Natural)
+  points _ = id
+  dartsByPoints :: Polygon x -> Natural -> Natural -> [(Natural, Natural)]
+  dartsByPoints gr i j
+    | j == succ i || (i == lengthOf vertices gr && j == zero) = [(i, j)]
+    | otherwise = []
+  outDarts :: Natural -> IxFold (Natural, Natural) (Polygon x) ()
+  outDarts i = conjoined
+    do \u_fu gr -> morphism (const gr) (u_fu () *> u_fu ())
+    do
+      \pufu gr ->
+        morphism
+          (const gr)
+          (ixed pufu (i, succ i) () *> ixed pufu (succ i, i) ())
+  twinDartsOf ::
+    (Natural, Natural) -> Getter (Polygon x) [(Natural, Natural)]
+  twinDartsOf (i, j) = to (const [(j, i)])
+
+instance BidirGraph (Polygon x) where
+  twin :: (Natural, Natural) -> Getter (Polygon x) ((Natural, Natural))
+  twin (i, j) = to (const (j, i))
+  positiveDart :: Polygon x -> Natural -> (Natural, Natural)
+  positiveDart _ i = (i, succ i)
+
+class (VertexTraversal gr gr) => OuterBoundary gr where
+  outerBoundary :: IxTraversal1' (VertexIndex gr) gr (Vertex gr)
+  outerBoundaryVertexAt ::
+    VertexIndex gr -> IxGetter (VertexIndex gr) gr (Vertex gr)
+  outerBoundaryEdges ::
+    IxFold1 (VertexIndex gr, VertexIndex gr) gr (Vertex gr, Vertex gr)
+  default outerBoundaryEdges ::
+    (VertexIndex gr ~ Natural) =>
+    IxFold1 (Natural, Natural) gr (Vertex gr, Vertex gr)
+  outerBoundaryEdges = ifolding1 @(Natural, Natural) \gr ->
+    let succ' x = succ x `remainder` lengthOf vertices gr
+     in flip morphism (itoList1Of outerBoundary gr) \(i, u) ->
+          let (j, v) = gr ^. outerBoundaryVertexAt (succ' i) . withIndex
+           in ((i, j), (u, v))
+
+instance OuterBoundary (Polygon x) where
+  outerBoundary :: IxTraversal1' Natural (Polygon x) x
+  outerBoundary = conjoined traversed1 (itraversed1 @Natural)
+  outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) x
+  outerBoundaryVertexAt i pxfx (Polygon v) = morphism (Polygon . flip (setV i) v) (ixed pxfx i (v ! i))
+
+doubleSignedArea ::
+  (AdditiveAbelian x, Subtraction x x x, Multiplication x x x) =>
+  Polygon (Point 2 x) -> x
+doubleSignedArea poly =
+  sum [p.x * q.y - q.x * p.y | (p, q) <- poly ^.. outerBoundaryEdges]
