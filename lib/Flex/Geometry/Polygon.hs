@@ -32,7 +32,7 @@ deriving instance (Show x) => Show (Polygon x)
 
 fromList :: List1 x -> Maybe (Polygon x)
 fromList pts = withSomeSNat (length pts) \(SNat :: SNat n) ->
-  case cmpNat (Proxy @3) (Proxy @n) of
+  case cmpNat (Proxy @2) (Proxy @n) of
     LTI -> Just do (polygon .~ pts) (Polygon (undefined :: V n x))
     _ -> Nothing
 
