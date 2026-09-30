@@ -2,6 +2,7 @@
 
 module Flex.Geometry.Intersection where
 
+import Flex.Geometry.Hyperplane
 import Flex.Geometry.Line
 import Flex.Geometry.Plane
 import Flex.Geometry.Point
@@ -78,6 +79,13 @@ instance
   pointUpon :: Point n x -> Ball n x -> Bool
   pointUpon p (Ball sphere) =
     2 √ (p.v <•> sphere.centre.v).unScalar <= sphere.radius
+
+instance
+  (KnownNat n, Eq x, Ring x, Conjugate x) =>
+  PointUpon (Hyperplane n x) n x
+  where
+  pointUpon :: Point n x -> Hyperplane n x -> Bool
+  pointUpon p hy = evalHyperplane hy p == zero
 
 class Intersection geo geo' where
   data Intersect geo geo' :: Type
@@ -279,17 +287,17 @@ instance
       | pointUpon p half -> Just (HalfLineSegmentPointIntersection p)
       | otherwise -> Nothing
     Just (LineSegmentSegmentIntersection _)
+      | pointUpon seg.start half && pointUpon seg.end half ->
+          Just (HalfLineSegmentSegmentIntersection seg)
       | pointUpon half.line.through seg ->
           morphism
             HalfLineSegmentSegmentIntersection
-            ( segment half.line.through . Point
-                =<< largestInDirection
+            ( segment half.line.through do
+                largestInDirection
                   half.line.direction
-                  (seg.start -. half.line.through)
-                  (seg.end -. half.line.through)
+                  (seg.start - half.line.through)
+                  (seg.end - half.line.through)
             )
-      | pointUpon seg.start half && pointUpon seg.end half ->
-          Just (HalfLineSegmentSegmentIntersection seg)
       | otherwise -> Nothing
     Nothing -> Nothing
 
@@ -308,17 +316,17 @@ instance
       | pointUpon p half -> Just (SegmentHalfLinePointIntersection p)
       | otherwise -> Nothing
     Just (LineSegmentSegmentIntersection _)
+      | pointUpon seg.start half && pointUpon seg.end half ->
+          Just (SegmentHalfLineSegmentIntersection seg)
       | pointUpon half.line.through seg ->
           morphism
             SegmentHalfLineSegmentIntersection
-            ( segment half.line.through . Point
-                =<< largestInDirection
+            ( segment half.line.through do
+                largestInDirection
                   half.line.direction
-                  (seg.start -. half.line.through)
-                  (seg.end -. half.line.through)
+                  (seg.start - half.line.through)
+                  (seg.end - half.line.through)
             )
-      | pointUpon seg.start half && pointUpon seg.end half ->
-          Just (SegmentHalfLineSegmentIntersection seg)
       | otherwise -> Nothing
     Nothing -> Nothing
 

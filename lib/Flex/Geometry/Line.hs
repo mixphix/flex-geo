@@ -15,6 +15,7 @@ module Flex.Geometry.Line
   , segmentAt
   ) where
 
+import Flex.Geometry.Hyperplane (compareInDirection)
 import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.Category (type (~>) (OrdArrow))
@@ -50,18 +51,11 @@ sameDirection u v =
         && all ((/= Negative) . sign) lambda
 
 largestInDirection ::
-  (KnownNat n, Eq x, AdditiveGroup x, Division x x x, Signed x) =>
-  V n x -> V n x -> V n x -> Maybe (V n x)
-largestInDirection dir u v
-  | sameDirection dir u && sameDirection dir v =
-      let lambdaU = liftA2 (\u_ d_ -> if d_ == zero && u_ == zero then zero else u_ / d_) u dir
-          lambdaV = liftA2 (\v_ d_ -> if d_ == zero && v_ == zero then zero else v_ / d_) v dir
-          lu = snd (allNonzeroSame lambdaU)
-          lv = snd (allNonzeroSame lambdaV)
-       in if max lu lv == lu then Just u else Just v
-  | sameDirection (negative dir) u && sameDirection dir v = Just v
-  | sameDirection (negative dir) v && sameDirection dir u = Just u
-  | otherwise = Nothing
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
+  V n x -> Point n x -> Point n x -> Point n x
+largestInDirection dir u v = case compareInDirection dir u v of
+  GT -> v
+  _ -> u
 
 type Line :: Natural -> Type -> Type
 data Line n x

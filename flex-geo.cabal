@@ -34,6 +34,7 @@ library
     , containers
     , finite-typelits
     , flex
+    , ghc-typelits-knownnat
     , interval-patterns
     , list1
 
@@ -41,6 +42,7 @@ library
     Flex.Geometry
     Flex.Geometry.Braid
     Flex.Geometry.Components
+    Flex.Geometry.Hyperplane
     Flex.Geometry.Intersection
     Flex.Geometry.Line
     Flex.Geometry.Orientation
