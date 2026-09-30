@@ -1,4 +1,5 @@
 {-# LANGUAGE DefaultSignatures #-}
+{-# LANGUAGE ViewPatterns #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 module Flex.Geometry.Polygon where
@@ -9,26 +10,37 @@ import Flex.Geometry.Point
 import Flex.Graph
 import Flex.Math
 import Flex.Math.Category
-import Flex.Math.Matrix
+import Flex.Math.Matrix qualified as Matrix
 import Flex.Math.Optics
 
 import Data.Bool
 import Data.Enum (Enum (..))
 import Data.Function (const, flip)
+import Data.List.NonEmpty (NonEmpty ((:|)))
+import Data.List1 (data Sole, data (:||))
 import Data.List1 qualified as List1
 import Data.Maybe
+import Data.Proxy (Proxy (..))
 import Data.Type.Equality (type (~))
-import GHC.Err (error)
+import Data.Type.Ord (OrderingI (..))
+import GHC.Err (error, undefined)
+import GHC.TypeNats (SNat, cmpNat, withSomeSNat, data SNat)
 import Text.Show (Show)
 
 data Polygon x = forall n. (KnownNat n) => Polygon (V n x)
 deriving instance (Show x) => Show (Polygon x)
 
+fromList :: List1 x -> Maybe (Polygon x)
+fromList pts = withSomeSNat (length pts) \(SNat :: SNat n) ->
+  case cmpNat (Proxy @3) (Proxy @n) of
+    LTI -> Just do (polygon .~ pts) (Polygon (undefined :: V n x))
+    _ -> Nothing
+
 polygon :: Lens' (Polygon x) (List1 x)
 polygon =
   lens
     (\(Polygon v) -> toList1Of components v)
-    ( \(Polygon (_ :: V n x)) xs -> case fromList @n (List1.toList xs) of
+    ( \(Polygon (_ :: V n x)) xs -> case Matrix.fromList @n (List1.toList xs) of
         Nothing -> error "Flex.Geometry.Polygon.polygon: wrong length"
         Just v -> Polygon v
     )
@@ -203,7 +215,7 @@ instance OuterBoundary (Polygon x) where
   outerBoundary = conjoined traversed1 (itraversed1 @Natural)
   outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) x
   outerBoundaryVertexAt i pxfx (Polygon v) =
-    morphism (Polygon . flip (setV i) v) (ixed pxfx i (v ! i))
+    morphism (Polygon . flip (Matrix.setV i) v) (ixed pxfx i (v ! i))
 
 doubleSignedArea ::
   (AdditiveAbelian x, Subtraction x x x, Multiplication x x x) =>
@@ -228,3 +240,36 @@ convex ::
   (Ord x, Subtraction x x x, Multiplication x x x) => Polygon (Point 2 x) -> Bool
 convex = allOf outerBoundaryWithNeighbours \(v, (u, w)) ->
   orientation u v w == Counterclockwise
+
+convexHull ::
+  forall x.
+  (Ord x, Show x, Subtraction x x x, Multiplication x x x) =>
+  Polygon (Point 2 x) -> Polygon (Point 2 x)
+convexHull poly =
+  let uxdy :: List1 (Point 2 x)
+      uxdy =
+        List1.sortBy
+          (\(Point (V2 x0 y0)) (Point (V2 x1 y1)) -> compare x0 x1 <> compare y1 y0)
+          (poly ^. polygon)
+
+      cleanMiddle :: List1 (Point 2 x) -> List1 (Point 2 x)
+      cleanMiddle h@(_ :|| Sole _) = h
+      cleanMiddle h@(z :|| y :|| x :| rest)
+        | orientation x y z == Counterclockwise = h
+        | otherwise = cleanMiddle (z :|| x :| rest)
+      cleanMiddle _ = error "Flex.Geometry.Polygon.cleanMiddle: too few points"
+
+      hull'' :: List1 (Point 2 x) -> [Point 2 x] -> List1 (Point 2 x)
+      hull'' h = \case
+        [] -> List1.reverse h
+        p : ps -> hull'' (cleanMiddle (p :|| h)) ps
+
+      hull' :: List1 (Point 2 x) -> List1 (Point 2 x)
+      hull' (a :|| b :| pts) = hull'' (b :|| Sole a) pts
+      hull' _ = error "Flex.Geometry.Polygon.hull': too few points"
+
+      upper = List1.tail (hull' uxdy)
+      lower = List1.tail (hull' (List1.reverse uxdy))
+   in fromMaybe
+        (error "Flex.Geometry.Polygon.convexHull: too few points")
+        (fromList =<< List1.list1 (lower <> upper))
