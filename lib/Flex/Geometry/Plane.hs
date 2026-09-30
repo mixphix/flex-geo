@@ -13,17 +13,16 @@ module Flex.Geometry.Plane
   )
 where
 
-import Data.Bool
+import Flex.Geometry.Line
+import Flex.Geometry.Point
+import Flex.Math
+import Flex.Math.LieBracket
+
 import Data.Function
 import Data.Functor qualified as Data
 import Data.Kind (Type)
 import Data.List qualified as List
 import Data.Maybe
-import Flex.Geometry.Line
-import Flex.Geometry.Point
-import Flex.Math
-import Flex.Math.LieBracket
-import Flex.Math.Matrix
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
@@ -106,14 +105,3 @@ planeEquation plane =
             + line.direction ! 1 * plane.through.v ! 1
             + line.direction ! 2 * plane.through.v ! 2
         )
-
-instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
-  PointUpon (Plane n x) n x
-  where
-  pointUpon :: Point n x -> Plane n x -> Bool
-  pointUpon a plane =
-    let Point ta = plane.through - a
-        [w0, w1] = orthogonalize [plane.direction0, plane.direction1]
-     in quadrance ta == zero
-          || ta == projection w0 ta + projection w1 ta

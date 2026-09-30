@@ -5,20 +5,79 @@ module Flex.Geometry.Intersection where
 import Flex.Geometry.Line
 import Flex.Geometry.Plane
 import Flex.Geometry.Point
+import Flex.Geometry.Polygon
 import Flex.Geometry.Sphere
 import Flex.Math
 import Flex.Math.LieBracket
 import Flex.Math.Matrix
+import Flex.Math.Optics
 
 import Data.Bool
 import Data.Interval
 import Data.Kind
 import Data.List qualified as List
 import Data.Maybe
+import Data.Set qualified as Set
 import Data.Tuple
 import GHC.Err (error)
 import GHC.Real (fromIntegral)
 import Text.Show (Show)
+
+class PointUpon geo n x where
+  pointUpon :: Point n x -> geo -> Bool
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  PointUpon (Line n x) n x
+  where
+  pointUpon :: Point n x -> Line n x -> Bool
+  pointUpon a line =
+    a == line.through
+      || zero `List.elem` orthogonalize [line.through -. a, line.direction]
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
+  PointUpon (HalfLine n x) n x
+  where
+  pointUpon :: Point n x -> HalfLine n x -> Bool
+  pointUpon a halfline =
+    a == halfline.line.through || do
+      pointUpon a halfline.line
+        && sameDirection (a -. halfline.line.through) halfline.line.direction
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  PointUpon (Segment n x) n x
+  where
+  pointUpon :: Point n x -> Segment n x -> Bool
+  pointUpon a s = pointUpon a s.line && Meridian a `within` s.interval
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  PointUpon (Plane n x) n x
+  where
+  pointUpon :: Point n x -> Plane n x -> Bool
+  pointUpon a plane =
+    let Point ta = plane.through - a
+        [w0, w1] = orthogonalize [plane.direction0, plane.direction1]
+     in quadrance ta == zero
+          || ta == projection w0 ta + projection w1 ta
+
+instance
+  (KnownNat n, Eq x, Root x, Conjugate x) =>
+  PointUpon (Sphere n x) n x
+  where
+  pointUpon :: Point n x -> Sphere n x -> Bool
+  pointUpon p sphere =
+    2 √ (p.v <•> sphere.centre.v).unScalar == sphere.radius
+
+instance
+  (KnownNat n, Ord x, Root x, Conjugate x) =>
+  PointUpon (Ball n x) n x
+  where
+  pointUpon :: Point n x -> Ball n x -> Bool
+  pointUpon p (Ball sphere) =
+    2 √ (p.v <•> sphere.centre.v).unScalar <= sphere.radius
 
 class Intersection geo geo' where
   data Intersect geo geo' :: Type
@@ -586,3 +645,17 @@ instance
                           ((a0 - b0) ! fromIntegral l)
                       )
               Just (PlanePlanePointIntersection (planeAt plane0 (x ! 0) (x ! 1)))
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  PointUpon (Polygon (Point 2 x)) 2 x
+  where
+  pointUpon :: Point 2 x -> Polygon (Point 2 x) -> Bool
+  pointUpon p poly =
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        Just halfline = do
+          halfLinePointVector
+            p
+            if p == centroid poly then V2 one zero else p -. centroid poly
+        numIntersections = Set.fromList (justs (intersection halfline) segments)
+     in any (pointUpon p) segments || odd (Set.size numIntersections)

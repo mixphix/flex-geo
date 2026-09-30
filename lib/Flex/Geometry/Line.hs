@@ -101,15 +101,6 @@ instance
   getField :: Line n x -> x -> Point n x
   getField = lineAt
 
-instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
-  PointUpon (Line n x) n x
-  where
-  pointUpon :: Point n x -> Line n x -> Bool
-  pointUpon a line =
-    a == line.through
-      || zero `List.elem` orthogonalize [line.through -. a, line.direction]
-
 type HalfLine :: Natural -> Type -> Type
 newtype HalfLine n x = HalfLine {line :: Line n x}
   deriving (Eq, Ord, Show, Data.Functor)
@@ -134,16 +125,6 @@ instance
   where
   getField :: HalfLine n x -> x -> Point n x
   getField = halfLineAt
-
-instance
-  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
-  PointUpon (HalfLine n x) n x
-  where
-  pointUpon :: Point n x -> HalfLine n x -> Bool
-  pointUpon a halfline =
-    a == halfline.line.through || do
-      pointUpon a halfline.line
-        && sameDirection (a -. halfline.line.through) halfline.line.direction
 
 type Segment :: Natural -> Type -> Type
 newtype Segment n x = Segment {interval :: Interval (Point n x)}
@@ -200,10 +181,3 @@ instance
   where
   getField :: Segment n x -> x -> Point n x
   getField = (fromMaybe (error "Segment.at: off") .) . segmentAt
-
-instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
-  PointUpon (Segment n x) n x
-  where
-  pointUpon :: Point n x -> Segment n x -> Bool
-  pointUpon a s = pointUpon a s.line && Meridian a `within` s.interval

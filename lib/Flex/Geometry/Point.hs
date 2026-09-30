@@ -5,18 +5,16 @@ module Flex.Geometry.Point
   , pointlike
   , Scalar (..)
   , lerp
-  , PointUpon (pointUpon)
   )
 where
 
 import Flex.Math
 import Flex.Math.Category (Collectable (..), Tabulation (..))
 
-import Data.Bool (Bool)
 import Data.Finite (Finite)
 import Data.Foldable qualified as Data
 import Data.Functor qualified as Data
-import Data.Kind (Constraint, Type)
+import Data.Kind (Type)
 import Data.Traversable qualified as Data
 import Data.Type.Ord
 import GHC.Generics (Generic)
@@ -209,7 +207,3 @@ instance (Subtraction x x x) => Subtraction (Point n x) (Point n x) (V n x) wher
 
 lerp :: (Ring x) => x -> Point n x -> Point n x -> Point n x
 lerp k (Point u) (Point v) = Point (k *. u + (one - k) *. v)
-
-type PointUpon :: Type -> Natural -> Type -> Constraint
-class PointUpon geo n x where
-  pointUpon :: Point n x -> geo -> Bool
