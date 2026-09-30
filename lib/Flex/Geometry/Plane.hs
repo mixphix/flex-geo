@@ -45,7 +45,7 @@ planePoints ::
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> Point n x -> Point n x -> Maybe (Plane n x)
 planePoints (Point p) (Point q) (Point r) =
-  let pq = q - p; pr = r - p in planePointVectors (Point p) pq pr
+  planePointVectors (Point p) (q - p) (r - p)
 
 planePointVectors ::
   forall n x.
