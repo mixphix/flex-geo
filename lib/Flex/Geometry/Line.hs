@@ -11,6 +11,7 @@ module Flex.Geometry.Line
   , Segment (interval)
   , segment
   , start
+  , midpoint
   , end
   , endpoints
   , segmentAt
@@ -52,15 +53,27 @@ sameDirection u v =
           ( \u_ v_ ->
               if
                 | u_ == zero && v_ == zero -> Right zero
-                | v_ == zero -> Left False
+                | v_ == zero -> Left ()
                 | otherwise -> Right (u_ / v_)
           )
           u
           v
+      mu' =
+        liftA2
+          ( \v_ u_ ->
+              if
+                | v_ == zero && u_ == zero -> Right zero
+                | u_ == zero -> Left ()
+                | otherwise -> Right (v_ / u_)
+          )
+          v
+          u
       lambda = sequence lambda'
-   in case lambda of
-        Left _ -> False
-        Right l ->
+      mu = sequence mu'
+   in case (lambda, mu) of
+        (Left _, _) -> False
+        (_, Left _) -> False
+        (Right l, Right _) ->
           l /= zero
             && fst (allNonzeroSame l)
             && all ((/= Negative) . sign) l
@@ -159,6 +172,10 @@ instance
 start :: (KnownNat n, Ord x) => Segment n x -> Point n x
 start (Segment (x :--: _)) = x
 start _ = error "infinite start/end in start"
+
+midpoint :: (KnownNat n, Ord x, Field x) => Segment n x -> Point n x
+midpoint (Segment (x :--: y)) = lerp (one / (one + one)) x y
+midpoint _ = error "infinite start/end in midpoint"
 
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
 end (Segment (_ :--: x)) = x

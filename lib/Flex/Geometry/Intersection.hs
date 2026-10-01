@@ -673,8 +673,8 @@ instance
           halfLinePointVector
             p
             if p == centroid poly then V2 one zero else p -. centroid poly
-        numIntersections = Set.fromList (justs (intersection halfline) segments)
-     in any (pointUpon p) segments || odd (Set.size numIntersections)
+        intersections = Set.fromList (justs (intersection halfline) segments)
+     in any (pointUpon p) segments || odd (Set.size intersections)
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -711,7 +711,8 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | p `List.elem` foldWith endpoints segments ->
+            | Just seg' <- segment p q
+            , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
@@ -743,7 +744,8 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | p `List.elem` foldWith endpoints segments ->
+            | Just seg' <- segment p q
+            , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
@@ -754,3 +756,83 @@ instance
      in if List.null intersections
           then Nothing
           else Just (PolygonLineIntersection (happenings intersections))
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Segment 2 x) (Polygon (Point 2 x))
+  where
+  data Intersect (Segment 2 x) (Polygon (Point 2 x))
+    = SegmentPolygonIntersection [Either (Point 2 x) (Segment 2 x)]
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment 2 x ->
+    Polygon (Point 2 x) ->
+    Maybe (Intersect (Segment 2 x) (Polygon (Point 2 x)))
+  intersection seg poly =
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection seg.line) segments)
+        happenings ::
+          [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
+        happenings = \case
+          [] -> []
+          LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
+            | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | Just seg' <- segment p q
+            , not (pointUpon (midpoint seg') poly) ->
+                Left p : happenings (LineSegmentPointIntersection q : rest)
+            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+          LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg' : rest
+            | pointUpon p seg' -> Right seg' : happenings rest
+            | otherwise -> Left p : Right seg' : happenings rest
+          LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
+          LineSegmentPointIntersection p : rest -> Left p : happenings rest
+        onSegment = \case
+          Left p -> if pointUpon p seg then Just (Left p) else Nothing
+          Right s ->
+            intersection seg s >>= \case
+              SegmentSegmentPointIntersection p -> if pointUpon p seg then Just (Right s) else Nothing
+              SegmentSegmentSegmentIntersection s' -> Just (Right s')
+     in if List.null intersections
+          then Nothing
+          else
+            Just (SegmentPolygonIntersection (justs onSegment (happenings intersections)))
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Polygon (Point 2 x)) (Segment 2 x)
+  where
+  data Intersect (Polygon (Point 2 x)) (Segment 2 x)
+    = PolygonSegmentIntersection [Either (Point 2 x) (Segment 2 x)]
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Polygon (Point 2 x) ->
+    Segment 2 x ->
+    Maybe (Intersect (Polygon (Point 2 x)) (Segment 2 x))
+  intersection poly seg =
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection seg.line) segments)
+        happenings ::
+          [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
+        happenings = \case
+          [] -> []
+          LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
+            | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | Just seg' <- segment p q
+            , not (pointUpon (midpoint seg') poly) ->
+                Left p : happenings (LineSegmentPointIntersection q : rest)
+            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+          LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg' : rest
+            | pointUpon p seg' -> Right seg' : happenings rest
+            | otherwise -> Left p : Right seg' : happenings rest
+          LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
+          LineSegmentPointIntersection p : rest -> Left p : happenings rest
+        onSegment = \case
+          Left p -> if pointUpon p seg then Just (Left p) else Nothing
+          Right s ->
+            intersection seg s >>= \case
+              SegmentSegmentPointIntersection p -> if pointUpon p seg then Just (Right s) else Nothing
+              SegmentSegmentSegmentIntersection s' -> Just (Right s')
+     in if List.null intersections
+          then Nothing
+          else
+            Just (PolygonSegmentIntersection (justs onSegment (happenings intersections)))
