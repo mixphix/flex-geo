@@ -54,8 +54,9 @@ largestInDirection ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   V n x -> Point n x -> Point n x -> Point n x
 largestInDirection dir u v = case compareInDirection dir u v of
+  LT -> u
+  EQ -> max u v
   GT -> v
-  _ -> u
 
 type Line :: Natural -> Type -> Type
 data Line n x
