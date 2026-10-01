@@ -714,10 +714,15 @@ instance
             | Just seg' <- segment p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
-            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+            | otherwise ->
+                happenings
+                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+          LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest
+            | pointUpon p seg -> happenings (LineSegmentSegmentIntersection seg : rest)
+            | otherwise -> Right seg : happenings (LineSegmentPointIntersection p : rest)
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
-            | pointUpon p seg -> Right seg : happenings rest
-            | otherwise -> Left p : Right seg : happenings rest
+            | pointUpon p seg -> happenings (LineSegmentSegmentIntersection seg : rest)
+            | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
      in if List.null intersections
@@ -747,10 +752,15 @@ instance
             | Just seg' <- segment p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
-            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+            | otherwise ->
+                happenings
+                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+          LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest
+            | pointUpon p seg -> happenings (LineSegmentSegmentIntersection seg : rest)
+            | otherwise -> Right seg : happenings (LineSegmentPointIntersection p : rest)
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
-            | pointUpon p seg -> Right seg : happenings rest
-            | otherwise -> Left p : Right seg : happenings rest
+            | pointUpon p seg -> happenings (LineSegmentSegmentIntersection seg : rest)
+            | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
      in if List.null intersections
@@ -780,10 +790,15 @@ instance
             | Just seg' <- segment p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
-            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+            | otherwise ->
+                happenings
+                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+          LineSegmentSegmentIntersection seg' : LineSegmentPointIntersection p : rest
+            | pointUpon p seg' -> happenings (LineSegmentSegmentIntersection seg' : rest)
+            | otherwise -> Right seg' : happenings (LineSegmentPointIntersection p : rest)
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg' : rest
-            | pointUpon p seg' -> Right seg' : happenings rest
-            | otherwise -> Left p : Right seg' : happenings rest
+            | pointUpon p seg' -> happenings (LineSegmentSegmentIntersection seg' : rest)
+            | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg' : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
         onSegment = \case
@@ -820,11 +835,16 @@ instance
             | Just seg' <- segment p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
-            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+            | otherwise ->
+                happenings
+                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+          LineSegmentSegmentIntersection seg' : LineSegmentPointIntersection p : rest
+            | pointUpon p seg' -> happenings (LineSegmentSegmentIntersection seg' : rest)
+            | otherwise -> Right seg' : happenings (LineSegmentPointIntersection p : rest)
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg' : rest
-            | pointUpon p seg' -> Right seg' : happenings rest
-            | otherwise -> Left p : Right seg' : happenings rest
-          LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
+            | pointUpon p seg' -> happenings (LineSegmentSegmentIntersection seg' : rest)
+            | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg' : rest)
+          LineSegmentSegmentIntersection seg' : rest -> Right seg' : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
         onSegment = \case
           Left p -> if pointUpon p seg then Just (Left p) else Nothing
