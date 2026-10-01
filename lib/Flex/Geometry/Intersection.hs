@@ -14,6 +14,7 @@ import Flex.Math.Matrix
 import Flex.Math.Optics
 
 import Data.Bool
+import Data.Either
 import Data.Interval
 import Data.Kind
 import Data.List qualified as List
@@ -131,7 +132,7 @@ instance
     | otherwise = Nothing
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
   Intersection (Line n x) (Line n x)
   where
   data Intersect (Line n x) (Line n x)
@@ -140,26 +141,33 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
-  intersection line0 line1 = do
-    sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
-    let rs = rows sys
-        xs = orthogonalize rs
-    case List.filter
-      ((zero /=) . quadrance . snd)
-      (List.zip [0 ..] xs) of
-      [] -> Nothing
-      [_] -> Just (LineLineLineIntersection line0)
-      (i, _) : (j, _) : _ -> do
-        r <- unrows @2 @2 [rs List.!! i, rs List.!! j]
-        guard (determinant r /= zero)
-        let s =
-              negative
-                ( V2
-                    (line0.through.v ! fromIntegral i - line1.through.v ! fromIntegral i)
-                    (line0.through.v ! fromIntegral j - line1.through.v ! fromIntegral j)
-                )
-            x = system r s
-        Just (LineLinePointIntersection (lineAt line0 (x ! 0)))
+  intersection line0 line1
+    | sameDirection line0.direction line1.direction
+        || sameDirection line0.direction (negative line1.direction) =
+        if pointUpon line0.through line1
+          || pointUpon line1.through line0
+          then Just (LineLineLineIntersection line0)
+          else Nothing
+    | otherwise = do
+        sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
+        let rs = rows sys
+            xs = orthogonalize rs
+        case List.filter
+          ((zero /=) . quadrance . snd)
+          (List.zip [0 ..] xs) of
+          [] -> Nothing
+          [_] -> Just (LineLineLineIntersection line0)
+          (i, _) : (j, _) : _ -> do
+            r <- unrows @2 @2 [rs List.!! i, rs List.!! j]
+            guard (determinant r /= zero)
+            let s =
+                  negative
+                    ( V2
+                        (line0.through.v ! fromIntegral i - line1.through.v ! fromIntegral i)
+                        (line0.through.v ! fromIntegral j - line1.through.v ! fromIntegral j)
+                    )
+                x = system r s
+            Just (LineLinePointIntersection (lineAt line0 (x ! 0)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -179,7 +187,7 @@ instance
     Nothing -> Nothing
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Line n x)
   where
   data Intersect (Segment n x) (Line n x)
@@ -213,7 +221,7 @@ instance
     Nothing -> Nothing
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
   Intersection (Line n x) (Segment n x)
   where
   data Intersect (Line n x) (Segment n x)
@@ -331,7 +339,7 @@ instance
     Nothing -> Nothing
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Segment n x)
   where
   data Intersect (Segment n x) (Segment n x)
@@ -667,3 +675,78 @@ instance
             if p == centroid poly then V2 one zero else p -. centroid poly
         numIntersections = Set.fromList (justs (intersection halfline) segments)
      in any (pointUpon p) segments || odd (Set.size numIntersections)
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Point 2 x) (Polygon (Point 2 x))
+  where
+  newtype Intersect (Point 2 x) (Polygon (Point 2 x))
+    = PointPolygonIntersection (Point 2 x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point 2 x ->
+    Polygon (Point 2 x) ->
+    Maybe (Intersect (Point 2 x) (Polygon (Point 2 x)))
+  intersection p poly
+    | pointUpon p poly = Just (PointPolygonIntersection p)
+    | otherwise = Nothing
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Line 2 x) (Polygon (Point 2 x))
+  where
+  data Intersect (Line 2 x) (Polygon (Point 2 x))
+    = LinePolygonIntersection [Either (Point 2 x) (Segment 2 x)]
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line 2 x ->
+    Polygon (Point 2 x) ->
+    Maybe (Intersect (Line 2 x) (Polygon (Point 2 x)))
+  intersection line poly =
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection line) segments)
+        happenings ::
+          [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
+        happenings = \case
+          [] -> []
+          LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
+            | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+          LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
+            | pointUpon p seg -> Right seg : happenings rest
+            | otherwise -> Left p : Right seg : happenings rest
+          LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
+          LineSegmentPointIntersection p : rest -> Left p : happenings rest
+     in if List.null intersections
+          then Nothing
+          else Just (LinePolygonIntersection (happenings intersections))
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Polygon (Point 2 x)) (Line 2 x)
+  where
+  data Intersect (Polygon (Point 2 x)) (Line 2 x)
+    = PolygonLineIntersection [Either (Point 2 x) (Segment 2 x)]
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Polygon (Point 2 x) ->
+    Line 2 x ->
+    Maybe (Intersect (Polygon (Point 2 x)) (Line 2 x))
+  intersection poly line =
+    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection line) segments)
+        happenings ::
+          [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
+        happenings = \case
+          [] -> []
+          LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
+            | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
+          LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
+            | pointUpon p seg -> Right seg : happenings rest
+            | otherwise -> Left p : Right seg : happenings rest
+          LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
+          LineSegmentPointIntersection p : rest -> Left p : happenings rest
+     in if List.null intersections
+          then Nothing
+          else Just (PolygonLineIntersection (happenings intersections))

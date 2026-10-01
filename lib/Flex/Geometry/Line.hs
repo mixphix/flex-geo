@@ -21,6 +21,7 @@ import Flex.Math
 import Flex.Math.Category (type (~>) (OrdArrow))
 
 import Data.Bool
+import Data.Either
 import Data.Functor qualified as Data
 import Data.Interval
 import Data.Kind (Type)
@@ -45,10 +46,23 @@ sameDirection ::
   (KnownNat n, Eq x, Additive x, Division x x x, Signed x) =>
   V n x -> V n x -> Bool
 sameDirection u v =
-  let lambda = liftA2 (\u_ v_ -> if u_ == zero && v_ == zero then zero else u_ / v_) u v
-   in lambda /= zero
-        && fst (allNonzeroSame lambda)
-        && all ((/= Negative) . sign) lambda
+  let lambda' =
+        liftA2
+          ( \u_ v_ ->
+              if
+                | u_ == zero && v_ == zero -> Right zero
+                | v_ == zero -> Left False
+                | otherwise -> Right (u_ / v_)
+          )
+          u
+          v
+      lambda = sequence lambda'
+   in case lambda of
+        Left _ -> False
+        Right l ->
+          l /= zero
+            && fst (allNonzeroSame l)
+            && all ((/= Negative) . sign) l
 
 largestInDirection ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
