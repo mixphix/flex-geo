@@ -255,13 +255,13 @@ convexHull poly =
       cleanMiddle :: List1 (Point 2 x) -> List1 (Point 2 x)
       cleanMiddle h@(_ :|| Sole _) = h
       cleanMiddle h@(z :|| y :|| x :| rest)
-        | orientation x y z == Counterclockwise = h
+        | orientation x y z == Clockwise = h
         | otherwise = cleanMiddle (z :|| x :| rest)
       cleanMiddle _ = error "Flex.Geometry.Polygon.cleanMiddle: too few points"
 
       hull'' :: List1 (Point 2 x) -> [Point 2 x] -> List1 (Point 2 x)
       hull'' h = \case
-        [] -> List1.reverse h
+        [] -> h
         p : ps -> hull'' (cleanMiddle (p :|| h)) ps
 
       hull' :: List1 (Point 2 x) -> List1 (Point 2 x)
