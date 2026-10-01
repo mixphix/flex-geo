@@ -711,6 +711,8 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | p `List.elem` foldWith endpoints segments ->
+                Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
             | pointUpon p seg -> Right seg : happenings rest
@@ -741,6 +743,8 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
+            | p `List.elem` foldWith endpoints segments ->
+                Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise -> (morphism Right (maybeToList (segment p q))) <> happenings rest
           LineSegmentPointIntersection p : LineSegmentSegmentIntersection seg : rest
             | pointUpon p seg -> Right seg : happenings rest

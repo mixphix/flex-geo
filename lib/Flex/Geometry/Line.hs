@@ -12,6 +12,7 @@ module Flex.Geometry.Line
   , segment
   , start
   , end
+  , endpoints
   , segmentAt
   ) where
 
@@ -162,6 +163,10 @@ start _ = error "infinite start/end in start"
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
 end (Segment (_ :--: x)) = x
 end _ = error "infinite start/end in end"
+
+endpoints :: (KnownNat n, Ord x) => Segment n x -> [Point n x]
+endpoints (Segment (x :--: y)) = [x, y]
+endpoints _ = error "infinite start/end in endpoints"
 
 segmentAt ::
   (KnownNat n, Ord x, AdditiveGroup x, Multiplicative x) =>
