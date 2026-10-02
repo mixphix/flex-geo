@@ -168,12 +168,9 @@ instance
   intersection ::
     Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
   intersection line0 line1
-    | sameDirection line0.direction line1.direction
-        || sameDirection line0.direction (negative line1.direction) =
-        if pointUpon line0.through line1
-          || pointUpon line1.through line0
-          then Just (LineLineLineIntersection line0)
-          else Nothing
+    | sameDirection line0.direction line1.direction = do
+        guard (pointUpon line0.through line1 || pointUpon line1.through line0)
+        pure (LineLineLineIntersection line0)
     | otherwise = do
         sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
         let rs = rows sys

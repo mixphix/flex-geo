@@ -23,60 +23,20 @@ import Flex.Math
 import Flex.Math.Category (type (~>) (OrdArrow))
 
 import Data.Bool
-import Data.Either
 import Data.Functor qualified as Data
 import Data.Interval
 import Data.Kind (Type)
-import Data.List qualified as List
 import Data.Maybe
-import Data.Tuple
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
 
-firstNonzero :: (Eq x, Additive x) => V n x -> x
-firstNonzero = foldl (\nz v -> if nz == zero then v else nz) zero
-
-allNonzeroSame :: (Eq x, Additive x) => V n x -> (Bool, x)
-allNonzeroSame v =
-  foldl
-    (\(b, z) l -> (b && l `List.elem` [z, zero], if z == zero then l else z))
-    (True, firstNonzero v)
-    v
-
 sameDirection ::
-  (KnownNat n, Eq x, Additive x, Division x x x, Signed x) =>
-  V n x -> V n x -> Bool
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) => V n x -> V n x -> Bool
 sameDirection u v =
-  let lambda' =
-        liftA2
-          ( \u_ v_ ->
-              if
-                | u_ == zero && v_ == zero -> Right zero
-                | v_ == zero -> Left ()
-                | otherwise -> Right (u_ / v_)
-          )
-          u
-          v
-      mu' =
-        liftA2
-          ( \v_ u_ ->
-              if
-                | v_ == zero && u_ == zero -> Right zero
-                | u_ == zero -> Left ()
-                | otherwise -> Right (v_ / u_)
-          )
-          v
-          u
-      lambda = sequence lambda'
-      mu = sequence mu'
-   in case (lambda, mu) of
-        (Left _, _) -> False
-        (_, Left _) -> False
-        (Right l, Right _) ->
-          l /= zero
-            && fst (allNonzeroSame l)
-            && all ((/= Negative) . sign) l
+  let dot = u <•> v
+      quad = quadrance u * quadrance v
+   in quad == zero || (quad == dot * dot && sign dot == Positive)
 
 largestInDirection ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
