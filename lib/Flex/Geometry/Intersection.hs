@@ -101,8 +101,21 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Line n x -> Maybe (Intersect (Point n x) (Line n x))
-  intersection p q
-    | pointUpon p q = Just (PointLineIntersection p)
+  intersection p line
+    | pointUpon p line = Just (PointLineIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Line n x) (Point n x)
+  where
+  newtype Intersect (Line n x) (Point n x)
+    = LinePointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Point n x -> Maybe (Intersect (Line n x) (Point n x))
+  intersection line p
+    | pointUpon p line = Just (LinePointIntersection p)
     | otherwise = Nothing
 
 instance
@@ -127,8 +140,21 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Segment n x -> Maybe (Intersect (Point n x) (Segment n x))
-  intersection p q
-    | pointUpon p q = Just (PointSegmentIntersection p)
+  intersection p seg
+    | pointUpon p seg = Just (PointSegmentIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  Intersection (Segment n x) (Point n x)
+  where
+  newtype Intersect (Segment n x) (Point n x)
+    = SegmentPointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x -> Point n x -> Maybe (Intersect (Segment n x) (Point n x))
+  intersection seg p
+    | pointUpon p seg = Just (SegmentPointIntersection p)
     | otherwise = Nothing
 
 instance
@@ -376,6 +402,19 @@ instance
     | otherwise = Nothing
 
 instance
+  (KnownNat n, Eq x, Root x, Conjugate x) =>
+  Intersection (Sphere n x) (Point n x)
+  where
+  newtype Intersect (Sphere n x) (Point n x)
+    = SpherePointPointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Sphere n x -> Point n x -> Maybe (Intersect (Sphere n x) (Point n x))
+  intersection sphere p
+    | pointUpon p sphere = Just (SpherePointPointIntersection p)
+    | otherwise = Nothing
+
+instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
   Intersection (Line n x) (Sphere n x)
   where
@@ -402,6 +441,31 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Sphere n x) (Line n x)
+  where
+  data Intersect (Sphere n x) (Line n x)
+    = SphereLineTangentIntersection (Point n x)
+    | SphereLineTwoPointIntersection (Point n x) (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Sphere n x -> Line n x -> Maybe (Intersect (Sphere n x) (Line n x))
+  intersection sphere line = do
+    let Point cq = sphere.centre - line.through
+        ScalarV a = quadrance line.direction
+        ScalarV h = line.direction <•> cq
+        ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
+        discrim = join (*) h - a * c
+    guard (discrim >= zero)
+    if discrim == zero
+      then Just (SphereLineTangentIntersection (lineAt line (h / a)))
+      else do
+        let sd = 2 √ discrim
+            rt1 = (h - sd) / a
+            rt2 = (h + sd) / a
+        Just (SphereLineTwoPointIntersection (lineAt line rt1) (lineAt line rt2))
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
   Intersection (Segment n x) (Sphere n x)
   where
   data Intersect (Segment n x) (Sphere n x)
@@ -425,6 +489,31 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Sphere n x) (Segment n x)
+  where
+  data Intersect (Sphere n x) (Segment n x)
+    = SphereSegmentTangentIntersection (Point n x)
+    | SphereSegmentPointIntersection (Point n x)
+    | SphereSegmentTwoPointIntersection (Point n x) (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Sphere n x ->
+    Segment n x ->
+    Maybe (Intersect (Sphere n x) (Segment n x))
+  intersection sphere seg = case intersection sphere seg.line of
+    Just (SphereLineTangentIntersection p)
+      | pointUpon p seg -> Just (SphereSegmentTangentIntersection p)
+      | otherwise -> Nothing
+    Just (SphereLineTwoPointIntersection p q)
+      | pointUpon p seg && pointUpon q seg ->
+          Just (SphereSegmentTwoPointIntersection p q)
+      | pointUpon p seg -> Just (SphereSegmentPointIntersection p)
+      | pointUpon q seg -> Just (SphereSegmentPointIntersection q)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
   Intersection (Point n x) (Ball n x)
   where
   data Intersect (Point n x) (Ball n x)
@@ -438,6 +527,19 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Ball n x) (Point n x)
+  where
+  data Intersect (Ball n x) (Point n x)
+    = BallPointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Ball n x -> Point n x -> Maybe (Intersect (Ball n x) (Point n x))
+  intersection ball p
+    | pointUpon p ball = Just (BallPointIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
   Intersection (Line n x) (Ball n x)
   where
   data Intersect (Line n x) (Ball n x)
@@ -447,8 +549,24 @@ instance
   intersection ::
     Line n x -> Ball n x -> Maybe (Intersect (Line n x) (Ball n x))
   intersection line (Ball sphere) = case intersection line sphere of
-    Just (LineSphereTwoPointIntersection p q) -> morphism LineBallSegmentIntersection (segment p q)
+    Just (LineSphereTwoPointIntersection p q) ->
+      morphism LineBallSegmentIntersection (segment p q)
     Just (LineSphereTangentIntersection p) -> Just (LineBallTangentIntersection p)
+    Nothing -> Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Ball n x) (Line n x)
+  where
+  data Intersect (Ball n x) (Line n x)
+    = BallLineTangentIntersection (Point n x)
+    | BallLineSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection :: Ball n x -> Line n x -> Maybe (Intersect (Ball n x) (Line n x))
+  intersection (Ball sphere) line = case intersection line sphere of
+    Just (LineSphereTwoPointIntersection p q) ->
+      morphism BallLineSegmentIntersection (segment p q)
+    Just (LineSphereTangentIntersection p) -> Just (BallLineTangentIntersection p)
     Nothing -> Nothing
 
 instance
@@ -478,6 +596,32 @@ instance
     Nothing -> Nothing
 
 instance
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  Intersection (Ball n x) (Segment n x)
+  where
+  data Intersect (Ball n x) (Segment n x)
+    = BallSegmentTangentIntersection (Point n x)
+    | BallSegmentEndpointIntersection (Point n x)
+    | BallSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Ball n x -> Segment n x -> Maybe (Intersect (Ball n x) (Segment n x))
+  intersection ball seg0 = case intersection ball seg0.line of
+    Just (BallLineSegmentIntersection seg1) -> case (seg0.interval, seg1.interval) of
+      (s0, s1) -> case s0 `intersect` s1 of
+        Just int
+          | fst (lowerBound int) == fst (upperBound int) ->
+              Just (suspension e BallSegmentEndpointIntersection e (fst (lowerBound int)))
+        Just (l :--: u) -> morphism BallSegmentSegmentIntersection (segment l u)
+        _ -> Nothing
+       where
+        e = error "intersection: infinite segment"
+    Just (BallLineTangentIntersection p)
+      | pointUpon p seg0 -> Just (BallSegmentTangentIntersection p)
+      | otherwise -> Nothing
+    Nothing -> Nothing
+
+instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
   Intersection (Point n x) (Plane n x)
   where
@@ -488,6 +632,19 @@ instance
     Point n x -> Plane n x -> Maybe (Intersect (Point n x) (Plane n x))
   intersection p plane
     | pointUpon p plane = Just (PointPlaneIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  Intersection (Plane n x) (Point n x)
+  where
+  data Intersect (Plane n x) (Point n x)
+    = PlanePointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Plane n x -> Point n x -> Maybe (Intersect (Plane n x) (Point n x))
+  intersection plane p
+    | pointUpon p plane = Just (PlanePointIntersection p)
     | otherwise = Nothing
 
 instance
@@ -689,6 +846,21 @@ instance
     Maybe (Intersect (Point 2 x) (Polygon (Point 2 x)))
   intersection p poly
     | pointUpon p poly = Just (PointPolygonIntersection p)
+    | otherwise = Nothing
+
+instance
+  (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Polygon (Point 2 x)) (Point 2 x)
+  where
+  newtype Intersect (Polygon (Point 2 x)) (Point 2 x)
+    = PolygonPointIntersection (Point 2 x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Polygon (Point 2 x) ->
+    Point 2 x ->
+    Maybe (Intersect (Polygon (Point 2 x)) (Point 2 x))
+  intersection poly p
+    | pointUpon p poly = Just (PolygonPointIntersection p)
     | otherwise = Nothing
 
 instance
