@@ -66,7 +66,7 @@ sideTest ::
   forall n x.
   (KnownNat n, Ord x, Ring x, Conjugate x) =>
   Point n x -> Hyperplane n x -> Ordering
-sideTest = (compare zero .) . flip hyperplaneAt
+sideTest = (flip compare zero .) . flip hyperplaneAt
 
 compareInDirection ::
   forall n x.

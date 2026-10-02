@@ -42,6 +42,7 @@ library
     Flex.Geometry
     Flex.Geometry.Braid
     Flex.Geometry.Components
+    Flex.Geometry.HalfSpace
     Flex.Geometry.Hyperplane
     Flex.Geometry.Intersection
     Flex.Geometry.Line

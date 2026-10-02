@@ -3,6 +3,7 @@
 
 module Flex.Geometry.Intersection where
 
+import Flex.Geometry.HalfSpace
 import Flex.Geometry.Hyperplane
 import Flex.Geometry.Line
 import Flex.Geometry.Plane
@@ -30,7 +31,9 @@ import GHC.TypeNats
 import Text.Show (Show)
 
 class PointUpon geo n x where
-  pointUpon :: Point n x -> geo -> Bool
+  type Upon geo :: Type
+  type Upon geo = Bool
+  pointUpon :: Point n x -> geo -> Upon geo
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
@@ -43,13 +46,13 @@ instance
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
-  PointUpon (HalfLine n x) n x
+  PointUpon (Ray n x) n x
   where
-  pointUpon :: Point n x -> HalfLine n x -> Bool
-  pointUpon a halfline =
-    a == halfline.line.through || do
-      pointUpon a halfline.line
-        && sameDirection (a -. halfline.line.through) halfline.line.direction
+  pointUpon :: Point n x -> Ray n x -> Bool
+  pointUpon a ray =
+    a == ray.line.through || do
+      pointUpon a ray.line
+        && sameDirection (a -. ray.line.through) ray.line.direction
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -92,6 +95,32 @@ instance
   pointUpon :: Point n x -> Hyperplane n x -> Bool
   pointUpon p hy = hy.at p == zero
 
+data UponHalfSpace
+  = Outside
+  | Boundary
+  | Inside
+  deriving (Eq, Ord, Show)
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  PointUpon (HalfSpace n x) n x
+  where
+  type Upon (HalfSpace n x) = UponHalfSpace
+  pointUpon :: Point n x -> HalfSpace n x -> UponHalfSpace
+  pointUpon p hs =
+    let side = compare zero (hs.hyperplane.at p)
+     in case hs.direction of
+          Upward -> case side of
+            LT -> Outside
+            EQ -> Boundary
+            GT -> Inside
+          Downward -> case side of
+            LT -> Inside
+            EQ -> Boundary
+            GT -> Outside
+
+--
+
 class Intersection geo geo' where
   data Intersect geo geo' :: Type
   intersection :: geo -> geo' -> Maybe (Intersect geo geo')
@@ -124,15 +153,15 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
-  Intersection (Point n x) (HalfLine n x)
+  Intersection (Point n x) (Ray n x)
   where
-  newtype Intersect (Point n x) (HalfLine n x)
-    = PointHalfLineIntersection (Point n x)
+  newtype Intersect (Point n x) (Ray n x)
+    = PointRayIntersection (Point n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    Point n x -> HalfLine n x -> Maybe (Intersect (Point n x) (HalfLine n x))
+    Point n x -> Ray n x -> Maybe (Intersect (Point n x) (Ray n x))
   intersection p q
-    | pointUpon p q = Just (PointHalfLineIntersection p)
+    | pointUpon p q = Just (PointRayIntersection p)
     | otherwise = Nothing
 
 instance
@@ -172,8 +201,8 @@ instance
   intersection ::
     Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
   intersection line0 line1
-    | sameDirection line0.direction line1.direction = do
-        guard (pointUpon line0.through line1 || pointUpon line1.through line0)
+    | parallel line0 line1 = do
+        guard (pointUpon line0.through line1 && pointUpon line1.through line0)
         pure (LineLineLineIntersection line0)
     | otherwise = do
         sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
@@ -198,18 +227,18 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (HalfLine n x) (Line n x)
+  Intersection (Ray n x) (Line n x)
   where
-  data Intersect (HalfLine n x) (Line n x)
-    = HalfLineLinePointIntersection (Point n x)
-    | HalfLineLineHalfLineIntersection (HalfLine n x)
+  data Intersect (Ray n x) (Line n x)
+    = RayLinePointIntersection (Point n x)
+    | RayLineRayIntersection (Ray n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    HalfLine n x -> Line n x -> Maybe (Intersect (HalfLine n x) (Line n x))
-  intersection halfline line = case intersection halfline.line line of
-    Just (LineLineLineIntersection _) -> Just (HalfLineLineHalfLineIntersection halfline)
+    Ray n x -> Line n x -> Maybe (Intersect (Ray n x) (Line n x))
+  intersection ray line = case intersection ray.line line of
+    Just (LineLineLineIntersection _) -> Just (RayLineRayIntersection ray)
     Just (LineLinePointIntersection p)
-      | pointUpon p halfline -> Just (HalfLineLinePointIntersection p)
+      | pointUpon p ray -> Just (RayLinePointIntersection p)
       | otherwise -> Nothing
     Nothing -> Nothing
 
@@ -232,18 +261,18 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Line n x) (HalfLine n x)
+  Intersection (Line n x) (Ray n x)
   where
-  data Intersect (Line n x) (HalfLine n x)
-    = LineHalfLinePointIntersection (Point n x)
-    | LineHalfLineHalfLineIntersection (HalfLine n x)
+  data Intersect (Line n x) (Ray n x)
+    = LineRayPointIntersection (Point n x)
+    | LineRayRayIntersection (Ray n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    Line n x -> HalfLine n x -> Maybe (Intersect (Line n x) (HalfLine n x))
-  intersection line halfline = case intersection line halfline.line of
-    Just (LineLineLineIntersection _) -> Just (LineHalfLineHalfLineIntersection halfline)
+    Line n x -> Ray n x -> Maybe (Intersect (Line n x) (Ray n x))
+  intersection line ray = case intersection line ray.line of
+    Just (LineLineLineIntersection _) -> Just (LineRayRayIntersection ray)
     Just (LineLinePointIntersection p)
-      | pointUpon p halfline -> Just (LineHalfLinePointIntersection p)
+      | pointUpon p ray -> Just (LineRayPointIntersection p)
       | otherwise -> Nothing
     Nothing -> Nothing
 
@@ -266,101 +295,92 @@ instance
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (HalfLine n x) (HalfLine n x)
+  Intersection (Ray n x) (Ray n x)
   where
-  data Intersect (HalfLine n x) (HalfLine n x)
-    = HalfLineHalfLinePointIntersection (Point n x)
-    | HalfLineHalfLineSegmentIntersection (Segment n x)
-    | HalfLineHalfLineHalfLineIntersection (HalfLine n x)
+  data Intersect (Ray n x) (Ray n x)
+    = RayRayPointIntersection (Point n x)
+    | RayRaySegmentIntersection (Segment n x)
+    | RayRayRayIntersection (Ray n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    HalfLine n x -> HalfLine n x -> Maybe (Intersect (HalfLine n x) (HalfLine n x))
-  intersection half0 half1 = case intersection half0.line half1.line of
-    Just (LineLineLineIntersection line)
-      | pointUpon line.through half0 && pointUpon line.through half1 ->
-          if sameDirection half0.line.direction half1.line.direction
-            then
-              morphism
-                HalfLineHalfLineHalfLineIntersection
-                (halfLinePointVector line.through line.direction)
-            else
-              morphism
-                HalfLineHalfLineSegmentIntersection
-                (segment half0.line.through half1.line.through)
-      | pointUpon line.through half0 ->
-          if sameDirection half0.line.direction half1.line.direction
-            then
-              morphism
-                HalfLineHalfLineHalfLineIntersection
-                (halfLinePointVector half1.line.through line.direction)
-            else Nothing
-      | pointUpon line.through half1 ->
-          if sameDirection half0.line.direction half1.line.direction
-            then
-              morphism
-                HalfLineHalfLineHalfLineIntersection
-                (halfLinePointVector half0.line.through line.direction)
-            else Nothing
-      | otherwise -> Nothing
-    Just (LineLinePointIntersection p)
-      | pointUpon p half0 -> Just (HalfLineHalfLinePointIntersection p)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+    Ray n x -> Ray n x -> Maybe (Intersect (Ray n x) (Ray n x))
+  intersection ray0 ray1 =
+    intersection ray0.line ray1.line >>= \case
+      LineLineLineIntersection line
+        | pointUpon line.through ray0 && pointUpon line.through ray1 ->
+            pure
+              if sameDirection ray0.line.direction ray1.line.direction
+                then RayRayRayIntersection ray0
+                else case segment ray0.line.through ray1.line.through of
+                  Nothing -> RayRayPointIntersection ray0.line.through
+                  Just seg -> RayRaySegmentIntersection seg
+        | pointUpon line.through ray0 -> do
+            guard (sameDirection ray0.line.direction ray1.line.direction)
+            ray <- rayPointVector ray1.line.through line.direction
+            pure (RayRayRayIntersection ray)
+        | pointUpon line.through ray1 -> do
+            guard (sameDirection ray0.line.direction ray1.line.direction)
+            ray <- rayPointVector ray0.line.through line.direction
+            pure (RayRayRayIntersection ray)
+        | otherwise -> Nothing
+      LineLinePointIntersection p
+        | pointUpon p ray0 -> Just (RayRayPointIntersection p)
+        | otherwise -> Nothing
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (HalfLine n x) (Segment n x)
+  Intersection (Ray n x) (Segment n x)
   where
-  data Intersect (HalfLine n x) (Segment n x)
-    = HalfLineSegmentPointIntersection (Point n x)
-    | HalfLineSegmentSegmentIntersection (Segment n x)
+  data Intersect (Ray n x) (Segment n x)
+    = RaySegmentPointIntersection (Point n x)
+    | RaySegmentSegmentIntersection (Segment n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    HalfLine n x -> Segment n x -> Maybe (Intersect (HalfLine n x) (Segment n x))
-  intersection half seg = case intersection half.line seg of
-    Just (LineSegmentPointIntersection p)
-      | pointUpon p half -> Just (HalfLineSegmentPointIntersection p)
-      | otherwise -> Nothing
-    Just (LineSegmentSegmentIntersection _)
-      | pointUpon seg.start half && pointUpon seg.end half ->
-          Just (HalfLineSegmentSegmentIntersection seg)
-      | pointUpon half.line.through seg ->
-          morphism
-            HalfLineSegmentSegmentIntersection
-            ( segment half.line.through do
-                largestInDirection
-                  half.line.direction
-                  (seg.start - half.line.through)
-                  (seg.end - half.line.through)
-            )
-      | otherwise -> Nothing
-    Nothing -> Nothing
+    Ray n x -> Segment n x -> Maybe (Intersect (Ray n x) (Segment n x))
+  intersection ray seg =
+    intersection ray.line seg >>= \case
+      LineSegmentPointIntersection p -> do
+        guard (pointUpon p ray)
+        pure (RaySegmentPointIntersection p)
+      LineSegmentSegmentIntersection _
+        | pointUpon seg.start ray && pointUpon seg.end ray ->
+            Just (RaySegmentSegmentIntersection seg)
+        | pointUpon ray.line.through seg ->
+            morphism
+              RaySegmentSegmentIntersection
+              ( segment ray.line.through do
+                  largestInDirection
+                    ray.line.direction
+                    (seg.start - ray.line.through)
+                    (seg.end - ray.line.through)
+              )
+        | otherwise -> Nothing
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Segment n x) (HalfLine n x)
+  Intersection (Segment n x) (Ray n x)
   where
-  data Intersect (Segment n x) (HalfLine n x)
-    = SegmentHalfLinePointIntersection (Point n x)
-    | SegmentHalfLineSegmentIntersection (Segment n x)
+  data Intersect (Segment n x) (Ray n x)
+    = SegmentRayPointIntersection (Point n x)
+    | SegmentRaySegmentIntersection (Segment n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    Segment n x -> HalfLine n x -> Maybe (Intersect (Segment n x) (HalfLine n x))
-  intersection seg half = case intersection half.line seg of
+    Segment n x -> Ray n x -> Maybe (Intersect (Segment n x) (Ray n x))
+  intersection seg ray = case intersection ray.line seg of
     Just (LineSegmentPointIntersection p)
-      | pointUpon p half -> Just (SegmentHalfLinePointIntersection p)
+      | pointUpon p ray -> Just (SegmentRayPointIntersection p)
       | otherwise -> Nothing
     Just (LineSegmentSegmentIntersection _)
-      | pointUpon seg.start half && pointUpon seg.end half ->
-          Just (SegmentHalfLineSegmentIntersection seg)
-      | pointUpon half.line.through seg ->
+      | pointUpon seg.start ray && pointUpon seg.end ray ->
+          Just (SegmentRaySegmentIntersection seg)
+      | pointUpon ray.line.through seg ->
           morphism
-            SegmentHalfLineSegmentIntersection
-            ( segment half.line.through do
+            SegmentRaySegmentIntersection
+            ( segment ray.line.through do
                 largestInDirection
-                  half.line.direction
-                  (seg.start - half.line.through)
-                  (seg.end - half.line.through)
+                  ray.line.direction
+                  (seg.start - ray.line.through)
+                  (seg.end - ray.line.through)
             )
       | otherwise -> Nothing
     Nothing -> Nothing
@@ -827,11 +847,11 @@ instance
   pointUpon :: Point 2 x -> Polygon (Point 2 x) -> Bool
   pointUpon p poly =
     let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        Just halfline = do
-          halfLinePointVector
+        Just ray = do
+          rayPointVector
             p
             if p == centroid poly then V2 one zero else p -. centroid poly
-        intersections = Set.fromList (justs (intersection halfline) segments)
+        intersections = Set.fromList (justs (intersection ray) segments)
      in any (pointUpon p) segments || odd (Set.size intersections)
 
 instance
@@ -1158,18 +1178,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (HalfLine 2 x) (Polygon (Point 2 x))
+  Intersection (Ray 2 x) (Polygon (Point 2 x))
   where
-  data Intersect (HalfLine 2 x) (Polygon (Point 2 x))
-    = HalfLinePolygonIntersection [Either (Point 2 x) (Segment 2 x)]
+  data Intersect (Ray 2 x) (Polygon (Point 2 x))
+    = RayPolygonIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
-    HalfLine 2 x ->
+    Ray 2 x ->
     Polygon (Point 2 x) ->
-    Maybe (Intersect (HalfLine 2 x) (Polygon (Point 2 x)))
-  intersection halfline poly =
+    Maybe (Intersect (Ray 2 x) (Polygon (Point 2 x)))
+  intersection ray poly =
     let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection halfline.line) segments)
+        intersections = List.sort (justs (intersection ray.line) segments)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1220,31 +1240,31 @@ instance
             | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
-        onHalfLine = \case
-          Left p -> if pointUpon p halfline then Just (Left p) else Nothing
+        onRay = \case
+          Left p -> if pointUpon p ray then Just (Left p) else Nothing
           Right s ->
-            intersection halfline s >>= \case
-              HalfLineSegmentPointIntersection p -> if pointUpon p halfline then Just (Right s) else Nothing
-              HalfLineSegmentSegmentIntersection s' -> Just (Right s')
+            intersection ray s >>= \case
+              RaySegmentPointIntersection p -> if pointUpon p ray then Just (Right s) else Nothing
+              RaySegmentSegmentIntersection s' -> Just (Right s')
      in if List.null intersections
           then Nothing
           else
-            Just (HalfLinePolygonIntersection (justs onHalfLine (happenings intersections)))
+            Just (RayPolygonIntersection (justs onRay (happenings intersections)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Polygon (Point 2 x)) (HalfLine 2 x)
+  Intersection (Polygon (Point 2 x)) (Ray 2 x)
   where
-  data Intersect (Polygon (Point 2 x)) (HalfLine 2 x)
-    = PolygonHalfLineIntersection [Either (Point 2 x) (Segment 2 x)]
+  data Intersect (Polygon (Point 2 x)) (Ray 2 x)
+    = PolygonRayIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
     Polygon (Point 2 x) ->
-    HalfLine 2 x ->
-    Maybe (Intersect (Polygon (Point 2 x)) (HalfLine 2 x))
-  intersection poly halfline =
+    Ray 2 x ->
+    Maybe (Intersect (Polygon (Point 2 x)) (Ray 2 x))
+  intersection poly ray =
     let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection halfline.line) segments)
+        intersections = List.sort (justs (intersection ray.line) segments)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1295,16 +1315,19 @@ instance
             | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
-        onHalfLine = \case
-          Left p -> if pointUpon p halfline then Just (Left p) else Nothing
+        onRay = \case
+          Left p -> do
+            guard (pointUpon p ray)
+            pure (Left p)
           Right s ->
-            intersection halfline s >>= \case
-              HalfLineSegmentPointIntersection p -> if pointUpon p halfline then Just (Right s) else Nothing
-              HalfLineSegmentSegmentIntersection s' -> Just (Right s')
-     in if List.null intersections
-          then Nothing
-          else
-            Just (PolygonHalfLineIntersection (justs onHalfLine (happenings intersections)))
+            intersection ray s >>= \case
+              RaySegmentPointIntersection p -> do
+                guard (pointUpon p ray)
+                pure (Right s)
+              RaySegmentSegmentIntersection s' -> pure (Right s')
+     in do
+          guard (not (List.null intersections))
+          pure (PolygonRayIntersection (justs onRay (happenings intersections)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1402,23 +1425,23 @@ instance
   , Signed x
   , Absolute x x
   ) =>
-  Intersection (HalfLine n x) (Hyperplane n x)
+  Intersection (Ray n x) (Hyperplane n x)
   where
-  data Intersect (HalfLine n x) (Hyperplane n x)
-    = HalfLineHyperplanePointIntersection (Point n x)
-    | HalfLineHyperplaneHalfLineIntersection (HalfLine n x)
+  data Intersect (Ray n x) (Hyperplane n x)
+    = RayHyperplanePointIntersection (Point n x)
+    | RayHyperplaneRayIntersection (Ray n x)
     deriving (Eq, Ord, Show)
   intersection ::
-    HalfLine n x ->
+    Ray n x ->
     Hyperplane n x ->
-    Maybe (Intersect (HalfLine n x) (Hyperplane n x))
-  intersection halfline hy =
-    intersection halfline.line hy >>= \case
+    Maybe (Intersect (Ray n x) (Hyperplane n x))
+  intersection ray hy =
+    intersection ray.line hy >>= \case
       LineHyperplanePointIntersection p
-        | pointUpon p halfline -> Just (HalfLineHyperplanePointIntersection p)
+        | pointUpon p ray -> Just (RayHyperplanePointIntersection p)
         | otherwise -> Nothing
       LineHyperplaneLineIntersection _ ->
-        Just (HalfLineHyperplaneHalfLineIntersection halfline)
+        Just (RayHyperplaneRayIntersection ray)
 
 instance
   ( KnownNat n
@@ -1430,23 +1453,23 @@ instance
   , Signed x
   , Absolute x x
   ) =>
-  Intersection (Hyperplane n x) (HalfLine n x)
+  Intersection (Hyperplane n x) (Ray n x)
   where
-  data Intersect (Hyperplane n x) (HalfLine n x)
-    = HyperplaneHalfLinePointIntersection (Point n x)
-    | HyperplaneHalfLineHalfLineIntersection (HalfLine n x)
+  data Intersect (Hyperplane n x) (Ray n x)
+    = HyperplaneRayPointIntersection (Point n x)
+    | HyperplaneRayRayIntersection (Ray n x)
     deriving (Eq, Ord, Show)
   intersection ::
     Hyperplane n x ->
-    HalfLine n x ->
-    Maybe (Intersect (Hyperplane n x) (HalfLine n x))
-  intersection hy halfline =
-    intersection hy halfline.line >>= \case
+    Ray n x ->
+    Maybe (Intersect (Hyperplane n x) (Ray n x))
+  intersection hy ray =
+    intersection hy ray.line >>= \case
       HyperplaneLinePointIntersection p
-        | pointUpon p halfline -> Just (HyperplaneHalfLinePointIntersection p)
+        | pointUpon p ray -> Just (HyperplaneRayPointIntersection p)
         | otherwise -> Nothing
       HyperplaneLineLineIntersection _ ->
-        Just (HyperplaneHalfLineHalfLineIntersection halfline)
+        Just (HyperplaneRayRayIntersection ray)
 
 instance
   ( KnownNat n
@@ -1503,3 +1526,225 @@ instance
         | otherwise -> Nothing
       HyperplaneLineLineIntersection _ ->
         Just (HyperplaneSegmentSegmentIntersection seg)
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Point n x) (HalfSpace n x)
+  where
+  data Intersect (Point n x) (HalfSpace n x)
+    = PointHalfSpaceIntersectionInterior (Point n x)
+    | PointHalfSpaceIntersectionBoundary (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> HalfSpace n x -> Maybe (Intersect (Point n x) (HalfSpace n x))
+  intersection p hs = case pointUpon p hs of
+    Outside -> Nothing
+    Boundary -> Just (PointHalfSpaceIntersectionBoundary p)
+    Inside -> Just (PointHalfSpaceIntersectionInterior p)
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (HalfSpace n x) (Point n x)
+  where
+  data Intersect (HalfSpace n x) (Point n x)
+    = HalfSpacePointIntersectionInterior (Point n x)
+    | HalfSpacePointIntersectionBoundary (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfSpace n x -> Point n x -> Maybe (Intersect (HalfSpace n x) (Point n x))
+  intersection hs p = case pointUpon p hs of
+    Outside -> Nothing
+    Boundary -> Just (HalfSpacePointIntersectionBoundary p)
+    Inside -> Just (HalfSpacePointIntersectionInterior p)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Line n x) (HalfSpace n x)
+  where
+  data Intersect (Line n x) (HalfSpace n x)
+    = LineHalfSpaceRayIntersection (Ray n x)
+    | LineHalfSpaceLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x ->
+    HalfSpace n x ->
+    Maybe (Intersect (Line n x) (HalfSpace n x))
+  intersection line hs =
+    intersection line hs.hyperplane >>= \case
+      LineHyperplanePointIntersection p -> case pointUpon @_ @n @x (p +. line.direction) hs of
+        Outside ->
+          morphism
+            LineHalfSpaceRayIntersection
+            (rayPointVector p (negative line.direction))
+        Boundary ->
+          morphism
+            LineHalfSpaceRayIntersection
+            (rayPointVector (p +. line.direction) line.direction)
+        Inside ->
+          morphism
+            LineHalfSpaceRayIntersection
+            (rayPointVector p line.direction)
+      LineHyperplaneLineIntersection l ->
+        Just (LineHalfSpaceLineIntersection l)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (HalfSpace n x) (Line n x)
+  where
+  data Intersect (HalfSpace n x) (Line n x)
+    = HalfSpaceLineRayIntersection (Ray n x)
+    | HalfSpaceLineLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfSpace n x ->
+    Line n x ->
+    Maybe (Intersect (HalfSpace n x) (Line n x))
+  intersection hs line =
+    intersection hs.hyperplane line >>= \case
+      HyperplaneLinePointIntersection p -> case pointUpon @_ @n @x (p +. line.direction) hs of
+        Outside ->
+          morphism
+            HalfSpaceLineRayIntersection
+            (rayPointVector p (negative line.direction))
+        Boundary ->
+          morphism
+            HalfSpaceLineRayIntersection
+            (rayPointVector (p +. line.direction) line.direction)
+        Inside ->
+          morphism
+            HalfSpaceLineRayIntersection
+            (rayPointVector p line.direction)
+      HyperplaneLineLineIntersection l ->
+        Just (HalfSpaceLineLineIntersection l)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Ray n x) (HalfSpace n x)
+  where
+  data Intersect (Ray n x) (HalfSpace n x)
+    = RayHalfSpacePointIntersection (Point n x)
+    | RayHalfSpaceSegmentIntersection (Segment n x)
+    | RayHalfSpaceRayIntersection (Ray n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Ray n x ->
+    HalfSpace n x ->
+    Maybe (Intersect (Ray n x) (HalfSpace n x))
+  intersection ray hs =
+    intersection ray.line hs >>= \case
+      LineHalfSpaceRayIntersection ray' ->
+        intersection ray ray' >>= \case
+          RayRayPointIntersection p -> Just (RayHalfSpacePointIntersection p)
+          RayRaySegmentIntersection seg -> Just (RayHalfSpaceSegmentIntersection seg)
+          RayRayRayIntersection ray'' -> Just (RayHalfSpaceRayIntersection ray'')
+      LineHalfSpaceLineIntersection _ -> Just (RayHalfSpaceRayIntersection ray)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (HalfSpace n x) (Ray n x)
+  where
+  data Intersect (HalfSpace n x) (Ray n x)
+    = HalfSpaceRayPointIntersection (Point n x)
+    | HalfSpaceRaySegmentIntersection (Segment n x)
+    | HalfSpaceRayRayIntersection (Ray n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfSpace n x ->
+    Ray n x ->
+    Maybe (Intersect (HalfSpace n x) (Ray n x))
+  intersection hs ray =
+    intersection hs ray.line >>= \case
+      HalfSpaceLineRayIntersection ray' ->
+        intersection ray ray' >>= \case
+          RayRayPointIntersection p -> Just (HalfSpaceRayPointIntersection p)
+          RayRaySegmentIntersection seg -> Just (HalfSpaceRaySegmentIntersection seg)
+          RayRayRayIntersection ray'' -> Just (HalfSpaceRayRayIntersection ray'')
+      HalfSpaceLineLineIntersection _ -> Just (HalfSpaceRayRayIntersection ray)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Segment n x) (HalfSpace n x)
+  where
+  data Intersect (Segment n x) (HalfSpace n x)
+    = SegmentHalfSpaceEndpointIntersection (Point n x)
+    | SegmentHalfSpaceSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x ->
+    HalfSpace n x ->
+    Maybe (Intersect (Segment n x) (HalfSpace n x))
+  intersection seg hs =
+    intersection seg.line hs >>= \case
+      LineHalfSpaceRayIntersection ray ->
+        intersection seg ray >>= \case
+          SegmentRayPointIntersection p -> Just (SegmentHalfSpaceEndpointIntersection p)
+          SegmentRaySegmentIntersection seg' -> Just (SegmentHalfSpaceSegmentIntersection seg')
+      LineHalfSpaceLineIntersection _ -> Just (SegmentHalfSpaceSegmentIntersection seg)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (HalfSpace n x) (Segment n x)
+  where
+  data Intersect (HalfSpace n x) (Segment n x)
+    = HalfSpaceSegmentEndpointIntersection (Point n x)
+    | HalfSpaceSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfSpace n x ->
+    Segment n x ->
+    Maybe (Intersect (HalfSpace n x) (Segment n x))
+  intersection hs seg =
+    intersection hs seg.line >>= \case
+      HalfSpaceLineRayIntersection ray ->
+        intersection ray seg >>= \case
+          RaySegmentPointIntersection p -> Just (HalfSpaceSegmentEndpointIntersection p)
+          RaySegmentSegmentIntersection seg' -> Just (HalfSpaceSegmentSegmentIntersection seg')
+      HalfSpaceLineLineIntersection _ -> Just (HalfSpaceSegmentSegmentIntersection seg)

@@ -1,13 +1,15 @@
 module Flex.Geometry.Line
   ( sameDirection
+  , parallelV
   , largestInDirection
   , Line (through, direction)
   , linePoints
   , linePointVector
   , lineAt
-  , HalfLine (line)
-  , halfLinePointVector
-  , halfLineAt
+  , parallel
+  , Ray (line)
+  , rayPointVector
+  , rayAt
   , Segment (interval)
   , segment
   , start
@@ -37,6 +39,10 @@ sameDirection u v =
   let dot = u <•> v
       quad = quadrance u * quadrance v
    in quad == zero || (quad == dot * dot && sign dot == Positive)
+
+parallelV ::
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) => V n x -> V n x -> Bool
+parallelV u v = sameDirection u v || sameDirection u (negative v)
 
 largestInDirection ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
@@ -84,30 +90,35 @@ instance
   getField :: Line n x -> x -> Point n x
   getField = lineAt
 
-type HalfLine :: Natural -> Type -> Type
-newtype HalfLine n x = HalfLine {line :: Line n x}
+parallel ::
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
+  Line n x -> Line n x -> Bool
+parallel line0 line1 = parallelV line0.direction line1.direction
+
+type Ray :: Natural -> Type -> Type
+newtype Ray n x = Ray {line :: Line n x}
   deriving (Eq, Ord, Show, Data.Functor)
 
-instance Morphisms (->) (->) (HalfLine n) where
-  morphism :: (x -> y) -> HalfLine n x -> HalfLine n y
+instance Morphisms (->) (->) (Ray n) where
+  morphism :: (x -> y) -> Ray n x -> Ray n y
   morphism = Data.fmap
 
-halfLinePointVector ::
+rayPointVector ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
-  Point n x -> V n x -> Maybe (HalfLine n x)
-halfLinePointVector p v = morphism HalfLine (linePointVector p v)
+  Point n x -> V n x -> Maybe (Ray n x)
+rayPointVector p v = morphism Ray (linePointVector p v)
 
-halfLineAt ::
+rayAt ::
   (Absolute x x, Addition x x x, Multiplication x x x) =>
-  HalfLine n x -> x -> Point n x
-halfLineAt (HalfLine line) x = lineAt line (absolute x)
+  Ray n x -> x -> Point n x
+rayAt (Ray line) x = lineAt line (absolute x)
 
 instance
   (Absolute x x, Addition x x x, Multiplication x x x) =>
-  HasField "at" (HalfLine n x) (x -> Point n x)
+  HasField "at" (Ray n x) (x -> Point n x)
   where
-  getField :: HalfLine n x -> x -> Point n x
-  getField = halfLineAt
+  getField :: Ray n x -> x -> Point n x
+  getField = rayAt
 
 type Segment :: Natural -> Type -> Type
 newtype Segment n x = Segment {interval :: Interval (Point n x)}
