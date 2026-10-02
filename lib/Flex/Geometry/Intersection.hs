@@ -1,3 +1,4 @@
+{-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 module Flex.Geometry.Intersection where
@@ -21,8 +22,11 @@ import Data.List qualified as List
 import Data.Maybe
 import Data.Set qualified as Set
 import Data.Tuple
+import Data.Type.Equality (type (~))
+import Data.Type.Ord
 import GHC.Err (error)
 import GHC.Real (fromIntegral)
+import GHC.TypeNats
 import Text.Show (Show)
 
 class PointUpon geo n x where
@@ -86,7 +90,7 @@ instance
   PointUpon (Hyperplane n x) n x
   where
   pointUpon :: Point n x -> Hyperplane n x -> Bool
-  pointUpon p hy = evalHyperplane hy p == zero
+  pointUpon p hy = hy.at p == zero
 
 class Intersection geo geo' where
   data Intersect geo geo' :: Type
@@ -1327,3 +1331,65 @@ instance
   intersection hy p
     | pointUpon p hy = Just (HyperplanePointIntersection p)
     | otherwise = Nothing
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Line n x) (Hyperplane n x)
+  where
+  data Intersect (Line n x) (Hyperplane n x)
+    = LineHyperplanePointIntersection (Point n x)
+    | LineHyperplaneLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Line n x -> Hyperplane n x -> Maybe (Intersect (Line n x) (Hyperplane n x))
+  intersection line hy =
+    let dot = line.direction <•> hy.normal
+        Point p0 = pointOnHyperplane hy
+        Point l0 = line.through
+     in if dot == zero
+          then
+            if pointUpon line.through hy
+              then Just (LineHyperplaneLineIntersection line)
+              else Nothing
+          else
+            let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
+             in Just (LineHyperplanePointIntersection (line.at d))
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Hyperplane n x) (Line n x)
+  where
+  data Intersect (Hyperplane n x) (Line n x)
+    = HyperplaneLinePointIntersection (Point n x)
+    | HyperplaneLineLineIntersection (Line n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Hyperplane n x -> Line n x -> Maybe (Intersect (Hyperplane n x) (Line n x))
+  intersection hy line =
+    let dot = line.direction <•> hy.normal
+        Point p0 = pointOnHyperplane hy
+        Point l0 = line.through
+     in if dot == zero
+          then
+            if pointUpon line.through hy
+              then Just (HyperplaneLineLineIntersection line)
+              else Nothing
+          else
+            let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
+             in Just (HyperplaneLinePointIntersection (line.at d))

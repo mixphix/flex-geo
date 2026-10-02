@@ -10,6 +10,7 @@ where
 
 import Flex.Math
 import Flex.Math.Category (Collectable (..), Tabulation (..))
+import Flex.Math.Optics
 
 import Data.Finite (Finite)
 import Data.Foldable qualified as Data
@@ -17,6 +18,7 @@ import Data.Functor qualified as Data
 import Data.Kind (Type)
 import Data.Traversable qualified as Data
 import Data.Type.Ord
+import Flex.Math.Matrix (setV)
 import GHC.Generics (Generic)
 import GHC.Records (HasField (getField))
 import Text.Show (Show)
@@ -57,6 +59,12 @@ instance (KnownNat n) => Tabulation (Point n) where
 instance (KnownNat n, Ring x) => Basis (Point n) x where
   basis :: Finite n -> Point n x
   basis = Point . basis
+
+instance Indices (Point n x) where
+  type Index (Point n x) = Natural
+  type Value (Point n x) = x
+  index :: Natural -> Traversal' (Point n x) x
+  index i = lens (\(Point v) -> v ! i) (\(Point v) x -> Point (setV i x v))
 
 instance (KnownNat n, n > 0) => HasField "x" (Point n x) x where
   getField :: Point n x -> x
