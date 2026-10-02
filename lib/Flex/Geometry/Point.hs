@@ -60,6 +60,9 @@ instance (KnownNat n, Ring x) => Basis (Point n) x where
   basis :: Finite n -> Point n x
   basis = Point . basis
 
+instance Each (Point n x) (Point n y) x y where
+  each :: Traversal (Point n x) (Point n y) x y
+  each x_fy (Point v) = morphism Point (each x_fy v)
 instance Indices (Point n x) where
   type Index (Point n x) = Natural
   type Value (Point n x) = x
