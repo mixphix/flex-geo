@@ -1,8 +1,15 @@
 {-# LANGUAGE DefaultSignatures #-}
-{-# LANGUAGE ViewPatterns #-}
-{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
-module Flex.Geometry.Polygon where
+module Flex.Geometry.Polygon
+  ( Polygon
+  , fromList
+  , polygon
+  , OuterBoundary (outerBoundary, outerBoundaryVertexAt, outerBoundaryEdges)
+  , doubleSignedArea
+  , centroid
+  , convex
+  , convexHull
+  ) where
 
 import Flex.Geometry.Components
 import Flex.Geometry.Orientation
