@@ -1355,10 +1355,9 @@ instance
         Point p0 = pointOnHyperplane hy
         Point l0 = line.through
      in if dot == zero
-          then
-            if pointUpon line.through hy
-              then Just (LineHyperplaneLineIntersection line)
-              else Nothing
+          then do
+            guard (pointUpon line.through hy)
+            pure (LineHyperplaneLineIntersection line)
           else
             let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
              in Just (LineHyperplanePointIntersection (line.at d))
@@ -1386,10 +1385,121 @@ instance
         Point p0 = pointOnHyperplane hy
         Point l0 = line.through
      in if dot == zero
-          then
-            if pointUpon line.through hy
-              then Just (HyperplaneLineLineIntersection line)
-              else Nothing
+          then do
+            guard (pointUpon line.through hy)
+            pure (HyperplaneLineLineIntersection line)
           else
             let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
              in Just (HyperplaneLinePointIntersection (line.at d))
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (HalfLine n x) (Hyperplane n x)
+  where
+  data Intersect (HalfLine n x) (Hyperplane n x)
+    = HalfLineHyperplanePointIntersection (Point n x)
+    | HalfLineHyperplaneHalfLineIntersection (HalfLine n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    HalfLine n x ->
+    Hyperplane n x ->
+    Maybe (Intersect (HalfLine n x) (Hyperplane n x))
+  intersection halfline hy =
+    intersection halfline.line hy >>= \case
+      LineHyperplanePointIntersection p
+        | pointUpon p halfline -> Just (HalfLineHyperplanePointIntersection p)
+        | otherwise -> Nothing
+      LineHyperplaneLineIntersection _ ->
+        Just (HalfLineHyperplaneHalfLineIntersection halfline)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Hyperplane n x) (HalfLine n x)
+  where
+  data Intersect (Hyperplane n x) (HalfLine n x)
+    = HyperplaneHalfLinePointIntersection (Point n x)
+    | HyperplaneHalfLineHalfLineIntersection (HalfLine n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Hyperplane n x ->
+    HalfLine n x ->
+    Maybe (Intersect (Hyperplane n x) (HalfLine n x))
+  intersection hy halfline =
+    intersection hy halfline.line >>= \case
+      HyperplaneLinePointIntersection p
+        | pointUpon p halfline -> Just (HyperplaneHalfLinePointIntersection p)
+        | otherwise -> Nothing
+      HyperplaneLineLineIntersection _ ->
+        Just (HyperplaneHalfLineHalfLineIntersection halfline)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Segment n x) (Hyperplane n x)
+  where
+  data Intersect (Segment n x) (Hyperplane n x)
+    = SegmentHyperplanePointIntersection (Point n x)
+    | SegmentHyperplaneSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Segment n x ->
+    Hyperplane n x ->
+    Maybe (Intersect (Segment n x) (Hyperplane n x))
+  intersection seg hy =
+    intersection seg.line hy >>= \case
+      LineHyperplanePointIntersection p
+        | pointUpon p seg -> Just (SegmentHyperplanePointIntersection p)
+        | otherwise -> Nothing
+      LineHyperplaneLineIntersection _ ->
+        Just (SegmentHyperplaneSegmentIntersection seg)
+
+instance
+  ( KnownNat n
+  , n >= 1
+  , (1 + n) ~ (n + 1)
+  , Ord x
+  , Field x
+  , Conjugate x
+  , Signed x
+  , Absolute x x
+  ) =>
+  Intersection (Hyperplane n x) (Segment n x)
+  where
+  data Intersect (Hyperplane n x) (Segment n x)
+    = HyperplaneSegmentPointIntersection (Point n x)
+    | HyperplaneSegmentSegmentIntersection (Segment n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Hyperplane n x ->
+    Segment n x ->
+    Maybe (Intersect (Hyperplane n x) (Segment n x))
+  intersection hy seg =
+    intersection hy seg.line >>= \case
+      HyperplaneLinePointIntersection p
+        | pointUpon p seg -> Just (HyperplaneSegmentPointIntersection p)
+        | otherwise -> Nothing
+      HyperplaneLineLineIntersection _ ->
+        Just (HyperplaneSegmentSegmentIntersection seg)
