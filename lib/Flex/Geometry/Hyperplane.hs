@@ -28,7 +28,20 @@ import GHC.TypeNats (type (+))
 import Text.Show
 
 newtype Hyperplane n x = Hyperplane {equation :: V (n + 1) x}
-  deriving (Show)
+  deriving (Eq, Ord, Show)
+
+instance Morphisms (->) (->) (Hyperplane n) where
+  morphism :: (x -> y) -> Hyperplane n x -> Hyperplane n y
+  morphism x_y (Hyperplane equation) = Hyperplane (morphism x_y equation)
+instance Folds (->) (->) (Hyperplane n) where
+  foldWith :: (Monoid z) => (x -> z) -> Hyperplane n x -> z
+  foldWith x_z (Hyperplane equation) = foldWith x_z equation
+instance Traversals (->) (->) (Hyperplane n) where
+  traverse ::
+    (Applicative f) =>
+    (x -> f y) -> Hyperplane n x -> f (Hyperplane n y)
+  traverse x_fy (Hyperplane equation) =
+    morphism Hyperplane (traverse x_fy equation)
 
 instance (KnownNat n, AdditiveGroup x) => HasField "normal" (Hyperplane n x) (V n x) where
   getField :: Hyperplane n x -> V n x
