@@ -1301,3 +1301,29 @@ instance
           then Nothing
           else
             Just (PolygonHalfLineIntersection (justs onHalfLine (happenings intersections)))
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Point n x) (Hyperplane n x)
+  where
+  newtype Intersect (Point n x) (Hyperplane n x)
+    = PointHyperplaneIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Point n x -> Hyperplane n x -> Maybe (Intersect (Point n x) (Hyperplane n x))
+  intersection p hy
+    | pointUpon p hy = Just (PointHyperplaneIntersection p)
+    | otherwise = Nothing
+
+instance
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
+  Intersection (Hyperplane n x) (Point n x)
+  where
+  newtype Intersect (Hyperplane n x) (Point n x)
+    = HyperplanePointIntersection (Point n x)
+    deriving (Eq, Ord, Show)
+  intersection ::
+    Hyperplane n x -> Point n x -> Maybe (Intersect (Hyperplane n x) (Point n x))
+  intersection hy p
+    | pointUpon p hy = Just (HyperplanePointIntersection p)
+    | otherwise = Nothing
