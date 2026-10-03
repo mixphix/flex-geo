@@ -18,6 +18,12 @@ import Flex.Math.Optics
 import Data.Bool
 import Data.Either
 import Data.Interval
+  ( intersect
+  , lowerBound
+  , upperBound
+  , within
+  , data (:--:)
+  )
 import Data.Kind
 import Data.List qualified as List
 import Data.Maybe
@@ -842,62 +848,62 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  PointUpon (Polygon (Point 2 x)) 2 x
+  PointUpon (Polygon x) 2 x
   where
-  pointUpon :: Point 2 x -> Polygon (Point 2 x) -> Bool
+  pointUpon :: Point 2 x -> Polygon x -> Bool
   pointUpon p poly =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
         Just ray = do
           rayPointVector
             p
             if p == centroid poly then V2 one zero else p -. centroid poly
-        intersections = Set.fromList (justs (intersection ray) segments)
-     in any (pointUpon p) segments || odd (Set.size intersections)
+        intersections = Set.fromList (justs (intersection ray) segs)
+     in any (pointUpon p) segs || odd (Set.size intersections)
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Point 2 x) (Polygon (Point 2 x))
+  Intersection (Point 2 x) (Polygon x)
   where
-  newtype Intersect (Point 2 x) (Polygon (Point 2 x))
+  newtype Intersect (Point 2 x) (Polygon x)
     = PointPolygonIntersection (Point 2 x)
     deriving (Eq, Ord, Show)
   intersection ::
     Point 2 x ->
-    Polygon (Point 2 x) ->
-    Maybe (Intersect (Point 2 x) (Polygon (Point 2 x)))
+    Polygon x ->
+    Maybe (Intersect (Point 2 x) (Polygon x))
   intersection p poly
     | pointUpon p poly = Just (PointPolygonIntersection p)
     | otherwise = Nothing
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Polygon (Point 2 x)) (Point 2 x)
+  Intersection (Polygon x) (Point 2 x)
   where
-  newtype Intersect (Polygon (Point 2 x)) (Point 2 x)
+  newtype Intersect (Polygon x) (Point 2 x)
     = PolygonPointIntersection (Point 2 x)
     deriving (Eq, Ord, Show)
   intersection ::
-    Polygon (Point 2 x) ->
+    Polygon x ->
     Point 2 x ->
-    Maybe (Intersect (Polygon (Point 2 x)) (Point 2 x))
+    Maybe (Intersect (Polygon x) (Point 2 x))
   intersection poly p
     | pointUpon p poly = Just (PolygonPointIntersection p)
     | otherwise = Nothing
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Line 2 x) (Polygon (Point 2 x))
+  Intersection (Line 2 x) (Polygon x)
   where
-  data Intersect (Line 2 x) (Polygon (Point 2 x))
+  data Intersect (Line 2 x) (Polygon x)
     = LinePolygonIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
     Line 2 x ->
-    Polygon (Point 2 x) ->
-    Maybe (Intersect (Line 2 x) (Polygon (Point 2 x)))
+    Polygon x ->
+    Maybe (Intersect (Line 2 x) (Polygon x))
   intersection line poly =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -954,18 +960,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Polygon (Point 2 x)) (Line 2 x)
+  Intersection (Polygon x) (Line 2 x)
   where
-  data Intersect (Polygon (Point 2 x)) (Line 2 x)
+  data Intersect (Polygon x) (Line 2 x)
     = PolygonLineIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
-    Polygon (Point 2 x) ->
+    Polygon x ->
     Line 2 x ->
-    Maybe (Intersect (Polygon (Point 2 x)) (Line 2 x))
+    Maybe (Intersect (Polygon x) (Line 2 x))
   intersection poly line =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1022,18 +1028,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Segment 2 x) (Polygon (Point 2 x))
+  Intersection (Segment 2 x) (Polygon x)
   where
-  data Intersect (Segment 2 x) (Polygon (Point 2 x))
+  data Intersect (Segment 2 x) (Polygon x)
     = SegmentPolygonIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
     Segment 2 x ->
-    Polygon (Point 2 x) ->
-    Maybe (Intersect (Segment 2 x) (Polygon (Point 2 x)))
+    Polygon x ->
+    Maybe (Intersect (Segment 2 x) (Polygon x))
   intersection seg poly =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection seg.line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection seg.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1100,18 +1106,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Polygon (Point 2 x)) (Segment 2 x)
+  Intersection (Polygon x) (Segment 2 x)
   where
-  data Intersect (Polygon (Point 2 x)) (Segment 2 x)
+  data Intersect (Polygon x) (Segment 2 x)
     = PolygonSegmentIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
-    Polygon (Point 2 x) ->
+    Polygon x ->
     Segment 2 x ->
-    Maybe (Intersect (Polygon (Point 2 x)) (Segment 2 x))
+    Maybe (Intersect (Polygon x) (Segment 2 x))
   intersection poly seg =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection seg.line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection seg.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1178,18 +1184,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Ray 2 x) (Polygon (Point 2 x))
+  Intersection (Ray 2 x) (Polygon x)
   where
-  data Intersect (Ray 2 x) (Polygon (Point 2 x))
+  data Intersect (Ray 2 x) (Polygon x)
     = RayPolygonIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
     Ray 2 x ->
-    Polygon (Point 2 x) ->
-    Maybe (Intersect (Ray 2 x) (Polygon (Point 2 x)))
+    Polygon x ->
+    Maybe (Intersect (Ray 2 x) (Polygon x))
   intersection ray poly =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection ray.line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection ray.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
@@ -1253,18 +1259,18 @@ instance
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
-  Intersection (Polygon (Point 2 x)) (Ray 2 x)
+  Intersection (Polygon x) (Ray 2 x)
   where
-  data Intersect (Polygon (Point 2 x)) (Ray 2 x)
+  data Intersect (Polygon x) (Ray 2 x)
     = PolygonRayIntersection [Either (Point 2 x) (Segment 2 x)]
     deriving (Eq, Ord, Show)
   intersection ::
-    Polygon (Point 2 x) ->
+    Polygon x ->
     Ray 2 x ->
-    Maybe (Intersect (Polygon (Point 2 x)) (Ray 2 x))
+    Maybe (Intersect (Polygon x) (Ray 2 x))
   intersection poly ray =
-    let segments = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection ray.line) segments)
+    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+        intersections = List.sort (justs (intersection ray.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case

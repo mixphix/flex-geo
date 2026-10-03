@@ -9,7 +9,7 @@ module Flex.Geometry.Point
 where
 
 import Flex.Math
-import Flex.Math.Category (Collectable (..), Tabulation (..))
+import Flex.Math.Category
 import Flex.Math.Optics
 
 import Data.Finite (Finite)
@@ -46,6 +46,28 @@ instance (KnownNat n) => Folds (->) (->) (Point n) where
 instance (KnownNat n) => Traversals (->) (->) (Point n) where
   traverse :: (Applicative g) => (x -> g y) -> Point n x -> g (Point n y)
   traverse x_gy (Point v) = morphism Point (traverse x_gy v)
+instance (KnownNat n) => Folds1 (->) (->) (Point n) where
+  foldWith1 :: (Semigroup z) => (x -> z) -> Point n x -> z
+  foldWith1 x_z (Point v) = foldWith1 x_z v
+instance (KnownNat n) => Traversals1 (->) (->) (Point n) where
+  traverse1 :: (Apply g) => (x -> g y) -> Point n x -> g (Point n y)
+  traverse1 x_gy (Point v) = morphism Point (traverse1 x_gy v)
+
+instance Morphisms (Ix Natural) (->) (Point n) where
+  morphism :: Ix Natural x y -> Point n x -> Point n y
+  morphism (Ix i_x_y) (Point v) = Point (morphism (Ix i_x_y) v)
+instance (KnownNat n) => Folds (Ix Natural) (->) (Point n) where
+  foldWith :: (Monoid z) => Ix Natural x z -> Point n x -> z
+  foldWith (Ix i_x_z) (Point v) = foldWith (Ix i_x_z) v
+instance (KnownNat n) => Traversals (Ix Natural) (->) (Point n) where
+  traverse :: (Applicative g) => Ix Natural x (g y) -> Point n x -> g (Point n y)
+  traverse (Ix i_x_gy) (Point v) = morphism Point (traverse (Ix i_x_gy) v)
+instance (KnownNat n) => Folds1 (Ix Natural) (->) (Point n) where
+  foldWith1 :: (Semigroup z) => Ix Natural x (z) -> Point n x -> z
+  foldWith1 (Ix i_x_z) (Point v) = foldWith1 (Ix i_x_z) v
+instance (KnownNat n) => Traversals1 (Ix Natural) (->) (Point n) where
+  traverse1 :: (Apply g) => Ix Natural x (g y) -> Point n x -> g (Point n y)
+  traverse1 (Ix i_x_gy) (Point v) = morphism Point (traverse1 (Ix i_x_gy) v)
 
 instance (KnownNat n) => Collectable (Point n) where
   collect :: (Along f) => (x -> Point n y) -> f x -> Point n (f y)

@@ -33,47 +33,45 @@ isColinear (Point p) (Point q) (Point r) = (u.x * v.y) == (u.y * v.x)
   u = Point (q - p)
   v = Point (r - p)
 
-ccwCompareAroundWith ::
+compareAroundWith ::
   (Ord x, AdditiveGroup x, Multiplication x x x) =>
   V 2 x -> Point 2 x -> Point 2 x -> Point 2 x -> Ordering
-ccwCompareAroundWith z (Point c) (Point q) (Point r) =
-  case ( orientation (Point c) (Point a) (Point q)
-       , orientation (Point c) (Point a) (Point r)
-       ) of
-    (Counterclockwise, Counterclockwise) -> cmp
-    (Counterclockwise, Clockwise) -> GT
-    (Counterclockwise, Colinear) -> GT
-    (Clockwise, Counterclockwise) -> LT
-    (Clockwise, Clockwise) -> cmp
-    (Clockwise, Colinear)
-      | onZero (Point r) -> GT
-      | otherwise -> LT
-    (Colinear, Clockwise)
-      | onZero (Point q) -> LT
-      | otherwise -> GT
-    (Colinear, Counterclockwise) -> LT
-    (Colinear, Colinear) -> case (onZero (Point q), onZero (Point r)) of
-      (True, True) -> EQ
-      (False, False) -> EQ
-      (True, False) -> LT
-      (False, True) -> GT
+compareAroundWith z c q r = case (orientation c a q, orientation c a r) of
+  (Counterclockwise, Counterclockwise) -> cmp
+  (Counterclockwise, Clockwise) -> GT
+  (Counterclockwise, Colinear) -> GT
+  (Clockwise, Counterclockwise) -> LT
+  (Clockwise, Clockwise) -> cmp
+  (Clockwise, Colinear)
+    | onZero r -> GT
+    | otherwise -> LT
+  (Colinear, Clockwise)
+    | onZero q -> LT
+    | otherwise -> GT
+  (Colinear, Counterclockwise) -> LT
+  (Colinear, Colinear) -> case (onZero q, onZero r) of
+    (True, True) -> EQ
+    (False, False) -> EQ
+    (True, False) -> LT
+    (False, True) -> GT
  where
-  a = c + z
-  b = c + V2 (negative (z ! 1)) (z ! 0)
+  a = c +. z
+  b = c +. V2 (negative (z ! 1)) (z ! 0)
 
-  onZero d = case orientation (Point c) (Point b) d of
+  onZero d = case orientation c b d of
     Counterclockwise -> False
-    Clockwise -> True
-    Colinear -> True
+    _ -> True
 
-  cmp = case orientation (Point c) (Point q) (Point r) of
+  cmp = case orientation c q r of
     Counterclockwise -> LT
-    Clockwise -> GT
     Colinear -> EQ
+    Clockwise -> GT
 
 sortAround ::
   (Ord x, Ring x, Conjugate x) =>
   Point 2 x -> [Point 2 x] -> [Point 2 x]
 sortAround centre =
   List.sortBy
-    (ccwCompareAroundWith (V2 one zero) centre <> comparing (quadrature centre.v . v))
+    ( compareAroundWith (V2 one zero) centre
+        <> comparing (quadrature centre.v . (.v))
+    )

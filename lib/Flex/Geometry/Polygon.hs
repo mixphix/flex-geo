@@ -34,16 +34,16 @@ import GHC.Err (error, undefined)
 import GHC.TypeNats (SNat, cmpNat, withSomeSNat, data SNat)
 import Text.Show (Show)
 
-data Polygon x = forall n. (KnownNat n) => Polygon (V n x)
+data Polygon x = forall n. (KnownNat n) => Polygon (V n (Point 2 x))
 deriving instance (Show x) => Show (Polygon x)
 
-fromList :: List1 x -> Maybe (Polygon x)
+fromList :: List1 (Point 2 x) -> Maybe (Polygon x)
 fromList pts = withSomeSNat (length pts) \(SNat :: SNat n) ->
   case cmpNat (Proxy @2) (Proxy @n) of
     LTI -> Just do (polygon .~ pts) (Polygon (undefined :: V n x))
     _ -> Nothing
 
-polygon :: Lens' (Polygon x) (List1 x)
+polygon :: Lens (Polygon x) (Polygon y) (List1 (Point 2 x)) (List1 (Point 2 y))
 polygon =
   lens
     (\(Polygon v) -> toList1Of components v)
@@ -54,51 +54,51 @@ polygon =
 
 instance Morphisms (->) (->) Polygon where
   morphism :: (x -> y) -> Polygon x -> Polygon y
-  morphism x_y (Polygon v) = Polygon (morphism x_y v)
+  morphism x_y (Polygon v) = Polygon (morphism (morphism @_ @_ @(->) @(->) x_y) v)
 instance Folds (->) (->) Polygon where
   foldWith :: (Monoid z) => (x -> z) -> Polygon x -> z
-  foldWith x_z (Polygon v) = foldWith x_z v
+  foldWith x_z (Polygon v) = foldWith (foldWith @_ @(->) x_z) v
 instance Traversals (->) (->) Polygon where
   traverse :: (Applicative g) => (x -> g y) -> Polygon x -> g (Polygon y)
-  traverse x_gy (Polygon v) = morphism Polygon (traverse x_gy v)
+  traverse x_gy (Polygon v) = morphism Polygon (traverse (traverse @_ @(->) x_gy) v)
 instance Folds1 (->) (->) Polygon where
   foldWith1 :: (Semigroup z) => (x -> z) -> Polygon x -> z
-  foldWith1 x_z (Polygon v) = foldWith1 x_z v
+  foldWith1 x_z (Polygon v) = foldWith1 (foldWith1 @_ @(->) x_z) v
 instance Traversals1 (->) (->) Polygon where
   traverse1 :: (Apply g) => (x -> g y) -> Polygon x -> g (Polygon y)
-  traverse1 x_gy (Polygon v) = morphism Polygon (traverse1 x_gy v)
+  traverse1 x_gy (Polygon v) = morphism Polygon (traverse1 (traverse1 @_ @(->) x_gy) v)
 
 instance Morphisms (Ix Natural) (->) Polygon where
   morphism :: Ix Natural x y -> Polygon x -> Polygon y
-  morphism (Ix i_x_y) (Polygon v) = Polygon (morphism (Ix i_x_y) v)
+  morphism (Ix i_x_y) (Polygon v) = Polygon (morphism (morphism @_ @_ @_ @(->) (Ix i_x_y)) v)
 instance Folds (Ix Natural) (->) Polygon where
   foldWith :: (Monoid z) => Ix Natural x z -> Polygon x -> z
-  foldWith (Ix i_x_z) (Polygon v) = foldWith (Ix i_x_z) v
+  foldWith (Ix i_x_z) (Polygon v) = foldWith (foldWith @_ @(->) (Ix i_x_z)) v
 instance Traversals (Ix Natural) (->) Polygon where
   traverse :: (Applicative g) => Ix Natural x (g y) -> Polygon x -> g (Polygon y)
-  traverse (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse (Ix i_x_gy) v)
+  traverse (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse (traverse @_ @(->) (Ix i_x_gy)) v)
 instance Folds1 (Ix Natural) (->) Polygon where
   foldWith1 :: (Semigroup z) => Ix Natural x z -> Polygon x -> z
-  foldWith1 (Ix i_x_z) (Polygon v) = foldWith1 (Ix i_x_z) v
+  foldWith1 (Ix i_x_z) (Polygon v) = foldWith1 (foldWith1 @_ @(->) (Ix i_x_z)) v
 instance Traversals1 (Ix Natural) (->) Polygon where
   traverse1 :: (Apply g) => Ix Natural x (g y) -> Polygon x -> g (Polygon y)
-  traverse1 (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse1 (Ix i_x_gy) v)
+  traverse1 (Ix i_x_gy) (Polygon v) = morphism Polygon (traverse1 (traverse1 @_ @(->) (Ix i_x_gy)) v)
 
 instance Indices (Polygon x) where
   type Index (Polygon x) = Natural
-  type Value (Polygon x) = x
-  index :: Natural -> Traversal' (Polygon x) x
-  index i pxfx (Polygon (v :: V n x)) = morphism Polygon (index i pxfx v)
+  type Value (Polygon x) = Point 2 x
+  index :: Natural -> Traversal' (Polygon x) (Point 2 x)
+  index i pxfx (Polygon (v :: V n (Point 2 x))) = morphism Polygon (index i pxfx v)
 
 instance Vertices (Polygon x) where
   type VertexIndex (Polygon x) = Natural
-  type Vertex (Polygon x) = x
-  vertexAt :: Natural -> IxTraversal' Natural (Polygon x) x
+  type Vertex (Polygon x) = Point 2 x
+  vertexAt :: Natural -> IxTraversal' Natural (Polygon x) (Point 2 x)
   vertexAt n = polygon . iindex n
 
 instance VertexTraversal (Polygon x) (Polygon y) where
-  vertices :: IxTraversal Natural (Polygon x) (Polygon y) x y
-  vertices = conjoined traversed1 (itraversed1 @Natural)
+  vertices :: IxTraversal Natural (Polygon x) (Polygon y) (Point 2 x) (Point 2 y)
+  vertices = conjoined (polygon . traversed) (polygon . traversed)
 
 instance Darts (Polygon x) where
   type DartIndex (Polygon x) = (Natural, Natural)
@@ -218,22 +218,22 @@ outerBoundaryWithNeighbours = ifolding1 \gr ->
          in ((i, (j, k)), (u, (v, w)))
 
 instance OuterBoundary (Polygon x) where
-  outerBoundary :: IxTraversal1' Natural (Polygon x) x
-  outerBoundary = conjoined traversed1 (itraversed1 @Natural)
-  outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) x
+  outerBoundary :: IxTraversal1' Natural (Polygon x) (Point 2 x)
+  outerBoundary = conjoined (polygon . traversed1) (polygon . traversed1)
+  outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) (Point 2 x)
   outerBoundaryVertexAt i pxfx (Polygon v) =
     morphism (Polygon . flip (Matrix.setV i) v) (ixed pxfx i (v ! i))
 
 doubleSignedArea ::
   (AdditiveAbelian x, Subtraction x x x, Multiplication x x x) =>
-  Polygon (Point 2 x) -> x
+  Polygon x -> x
 doubleSignedArea poly =
   sum [p.x * q.y - q.x * p.y | (p, q) <- poly ^.. outerBoundaryEdges]
 
 centroid ::
   forall x.
   (AdditiveAbelian x, Subtraction x x x, Multiplicative x, Division x x x) =>
-  Polygon (Point 2 x) -> Point 2 x
+  Polygon x -> Point 2 x
 centroid poly =
   sum
     [ (p + q) *. (p.x * q.y - q.x * p.y) :: Point 2 x
@@ -244,14 +244,14 @@ centroid poly =
   three = one + one + one
 
 convex ::
-  (Ord x, Subtraction x x x, Multiplication x x x) => Polygon (Point 2 x) -> Bool
+  (Ord x, Subtraction x x x, Multiplication x x x) => Polygon x -> Bool
 convex = allOf outerBoundaryWithNeighbours \(v, (u, w)) ->
   orientation u v w == Counterclockwise
 
 convexHull ::
   forall x.
   (Ord x, Show x, Subtraction x x x, Multiplication x x x) =>
-  Polygon (Point 2 x) -> Polygon (Point 2 x)
+  Polygon x -> Polygon x
 convexHull poly =
   let uxdy :: List1 (Point 2 x)
       uxdy =
