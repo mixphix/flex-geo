@@ -23,7 +23,7 @@ module Flex.Geometry.Line
   , upward
   ) where
 
-import Flex.Geometry.Hyperplane (compareInDirection)
+import Flex.Geometry.Hyperplane
 import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.Category (type (~>) (OrdArrow))
@@ -188,8 +188,8 @@ instance
 
 start :: (KnownNat n, Ord x) => Segment n x -> Point n x
 start (Segment dir (l :--: u)) = case dir of
-  Toward -> u
-  Away -> l
+  Toward -> l
+  Away -> u
 start _ = error "infinite start/end in start"
 
 midpoint :: (KnownNat n, Ord x, Field x) => Segment n x -> Point n x
@@ -198,8 +198,8 @@ midpoint _ = error "infinite start/end in midpoint"
 
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
 end (Segment dir (l :--: u)) = case dir of
-  Toward -> l
-  Away -> u
+  Toward -> u
+  Away -> l
 end _ = error "infinite start/end in end"
 
 endpoints :: (KnownNat n, Ord x) => Segment n x -> [Point n x]

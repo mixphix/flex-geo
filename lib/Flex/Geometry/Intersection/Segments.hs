@@ -1,6 +1,14 @@
+{-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE RecordWildCards #-}
 
-module Flex.Geometry.Intersection.Segments where
+module Flex.Geometry.Intersection.Segments
+  ( ByStart (ByStart, segment)
+  , ByEnd (ByEnd, segment)
+  , AtCross (starts, insides, ends)
+  , segmentsAtCross
+  , intersections
+  , splitOn
+  ) where
 
 import Flex.Geometry.Intersection
 import Flex.Geometry.Line
@@ -9,20 +17,25 @@ import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.Category
 import Flex.Math.Function
-import Flex.Math.Matrix
 import Flex.Math.Module (quadrature)
 import Flex.Math.Optics
 
 import Data.Bool
 import Data.List qualified as List
+import Data.List1 (data Sole)
+import Data.List1 qualified as List1
+import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe
+import Data.Ord
 import Data.Semigroup (First (..))
 import Data.Set (Set)
 import Data.Set qualified as Set
-import GHC.Err (undefined)
+import Debug.Trace qualified as Debug
+import Flex.Math.Category qualified as Flex
+import GHC.Err (error)
 import GHC.Records (HasField (..))
-import Text.Show (Show)
+import Text.Show (Show (..))
 
 newtype ByStart x = ByStart {segment :: Segment 2 x}
   deriving (Show)
@@ -52,28 +65,18 @@ instance (Ord x, AdditiveGroup x, Multiplicative x) => Ord (ByEnd x) where
         seg0.start
         seg1.start
 
-data Crossing
-  = Starting
-  | TrueCross
-  | Ending
-  deriving (Eq, Ord, Show)
-
-location ::
-  (Ord x, Field x, Conjugate x) => Point 2 x -> Segment 2 x -> Maybe Crossing
-location p seg = do
-  guard (pointUpon p seg)
-  pure
-    if
-      | p == seg.start -> Starting
-      | p == seg.end -> Ending
-      | otherwise -> TrueCross
-
 data AtCross x = AtCross
   { starts :: Set (ByStart x)
   , insides :: Set (Segment 2 x)
   , ends :: Set (ByEnd x)
   }
   deriving (Eq, Show)
+
+segmentsAtCross :: Fold (AtCross x) (Segment 2 x)
+segmentsAtCross seg_fseg x =
+  (to (.starts) . foldring foldr . to (.segment)) seg_fseg x
+    *> (to (.insides) . foldring foldr) seg_fseg x
+    *> (to (.ends) . foldring foldr . to (.segment)) seg_fseg x
 
 mergeInteriors ::
   forall x.
@@ -136,19 +139,19 @@ data Crosspoint x = Crosspoint
 crosspointAll ::
   (Ord x, Field x, Conjugate x, Signed x) =>
   Point 2 x -> [Segment 2 x] -> Crosspoint x
-crosspointAll p segs = Crosspoint p case filter (pointUpon p) segs of
+crosspointAll p segs = Crosspoint p case justs (\seg -> morphism (,seg) (pointUpon p seg)) segs of
   [] -> mempty
   xs -> do
     let crossings =
-          Map.fromList
+          Map.fromListWith
+            (<>)
             [ (l, Set.singleton s)
-            | s <- xs
-            , l <- maybeToList (location p s)
+            | (l, s) <- xs
             ]
     AtCross
-      (morphism (OrdArrow ByStart) (Map.findWithDefault mempty Starting crossings))
-      (Map.findWithDefault mempty TrueCross crossings)
-      (morphism (OrdArrow ByEnd) (Map.findWithDefault mempty Ending crossings))
+      (morphism (OrdArrow ByStart) (Map.findWithDefault mempty AtStart crossings))
+      (Map.findWithDefault mempty Interior crossings)
+      (morphism (OrdArrow ByEnd) (Map.findWithDefault mempty AtEnd crossings))
 
 crosspoint ::
   (Ord x, Field x, Conjugate x, Signed x) =>
@@ -158,12 +161,184 @@ crosspoint seg0 seg1 =
     SegmentSegmentSegmentIntersection _ -> nil
     SegmentSegmentPointIntersection p -> (pure . Crosspoint p) do
       let crossings =
-            Map.fromList
+            Map.fromListWith
+              (<>)
               [ (l, Set.singleton s)
               | s <- [seg0, seg1]
-              , l <- maybeToList (location p s)
+              , l <- maybeToList (pointUpon p s)
               ]
       AtCross
-        (morphism (OrdArrow ByStart) (Map.findWithDefault mempty Starting crossings))
-        (Map.findWithDefault mempty TrueCross crossings)
-        (morphism (OrdArrow ByEnd) (Map.findWithDefault mempty Ending crossings))
+        (morphism (OrdArrow ByStart) (Map.findWithDefault mempty AtStart crossings))
+        (Map.findWithDefault mempty Interior crossings)
+        (morphism (OrdArrow ByEnd) (Map.findWithDefault mempty AtEnd crossings))
+
+data Event x
+  = Starts (Point 2 x) (List1 (Segment 2 x))
+  | Crosses (Point 2 x) (Segment 2 x) (Segment 2 x)
+  | Ends (Point 2 x) (Segment 2 x)
+  deriving (Eq, Show)
+
+instance (Ord x) => Ord (Event x) where
+  compare :: Event x -> Event x -> Ordering
+  compare =
+    comparing (.point) <> \cases
+      (Starts _ _) (Starts _ _) -> EQ
+      (Starts _ _) _ -> LT
+      (Crosses _ _ _) (Starts _ _) -> GT
+      (Crosses _ _ _) (Crosses _ _ _) -> EQ
+      (Crosses _ _ _) (Ends _ _) -> LT
+      (Ends _ _) (Ends _ _) -> EQ
+      (Ends _ _) _ -> GT
+
+instance HasField "point" (Event x) (Point 2 x) where
+  getField :: Event x -> Point 2 x
+  getField = \case
+    Starts p _ -> p
+    Crosses p _ _ -> p
+    Ends p _ -> p
+
+initialize :: (Ord x) => Segment 2 x -> [Event x]
+initialize seg =
+  [ Starts seg.least (Sole seg)
+  , Ends seg.greatest seg
+  ]
+
+groupStarts :: (Ord x) => [Event x] -> [Event x]
+groupStarts = \case
+  [] -> nil
+  Starts p segs : es -> do
+    let (segs'List, rest) = List.span ((p ==) . (.point)) es
+        segs' =
+          foldWith
+            \case
+              Starts _ ss -> List1.toList ss
+              _ -> []
+            segs'List
+    Starts p (segs List1.<| segs') : (groupStarts rest)
+  e : es -> e : groupStarts es
+
+splitOn :: (x ~> y) -> y -> [x] -> ([x], [x], [x])
+splitOn (OrdArrow x_y) y xs =
+  let with o y' = compare y' y == o
+      (l, xs') = List.span (with LT . x_y) xs
+      (m, r) = List.span (with EQ . x_y) xs'
+   in (l, m, r)
+
+sweep ::
+  (Ord x, Field x, Conjugate x, Signed x, Show x) =>
+  Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
+sweep queue structure = case Set.minView queue of
+  Nothing -> nil
+  Just (event, queue') -> handle event queue' structure
+
+containing ::
+  (Ord x, Field x, Conjugate x, Signed x) =>
+  Point 2 x ->
+  [Segment 2 x] ->
+  ([Segment 2 x], [Segment 2 x], [Segment 2 x])
+containing p structure =
+  let (b, m0, a0) =
+        splitOn
+          (OrdArrow \seg -> seg.line.yx p.y)
+          (pure p.x)
+          structure
+      (m1, a1) = List.span ((Just Interior ==) . pointUpon p) a0
+   in (b, m0 <> m1, a1)
+
+toStructure ::
+  (Ord x, Field x, Conjugate x, Signed x) =>
+  Point 2 x ->
+  [Segment 2 x] ->
+  [Segment 2 x]
+toStructure p segs =
+  let (hs', xs') = List.partition (\seg -> seg.start.y == seg.end.y) segs
+      hs = List.sort hs'
+      _Y =
+        List1.withList1
+          (error "toStructure: no maximum y coordinate")
+          List1.maximum
+          [ q.y
+          | s <- segs
+          , q <- [s.start, s.end]
+          , q.y < p.y
+          ]
+      xs = List.sortBy (comparing (\seg -> seg.line.yx _Y)) xs'
+   in mergeSorted hs xs
+
+nextEvent ::
+  (Field x, Conjugate x, Signed x) =>
+  Point 2 x -> Segment 2 x -> Segment 2 x -> Maybe (Event x)
+nextEvent p seg0 seg1 =
+  intersection seg0 seg1 >>= \case
+    SegmentSegmentPointIntersection q ->
+      guard (p < q) >> guard (seg0 /= seg1) >> pure (Crosses q seg0 seg1)
+    _ -> nil
+
+app :: (x -> y -> Maybe z) -> [x] -> [y] -> [z]
+app x_y_mz mx my = Flex.do
+  x <- mx
+  y <- my
+  maybeToList (x_y_mz x y)
+
+handle ::
+  forall x.
+  (Ord x, Field x, Conjugate x, Signed x, Show x) =>
+  Event x -> Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
+handle event queue structure =
+  let p = event.point
+      starts = case event of
+        Starts _ segs -> List1.toList segs
+        Crosses _ s0 s1 -> Set.toAscList (Set.fromList [s0, s1])
+        _ -> []
+      (before, contains'', after) = containing p structure
+      (ends, contains') = List.partition ((p ==) . (.end)) contains''
+      contains = filter ((p /=) . (.start)) contains'
+      new = toStructure p (starts <> contains')
+      xp = case  Set.toList (Set.fromList (starts <> contains <> ends)) of
+        [s0, s1] -> crosspoint s0 s1
+        xs@(_ : _ : _) -> pure (crosspointAll p xs)
+        _ -> nil
+      msegL = List.sortOn (Down . (.greatest)) before
+      msegR = List.sortOn (.least) after
+      events = case List1.list1 new of
+        Nothing -> app (nextEvent p) msegL msegR
+        Just new1 -> do
+          let s0 = List1.minimum new1
+              s1 = List1.maximum new1
+           in fold
+                [ app (nextEvent p) msegL (pure s0)
+                , app (nextEvent p) (pure s1) msegR
+                ]
+      queue' = foldr Set.insert queue events
+      structure' = mergeSorted (mergeSorted before new) after
+      traceString =
+        List.unlines
+          [ "event: " <> show event
+          , "queue: " <> show queue
+          , "structure: " <> show structure
+          , "new: " <> show new
+          , "before: " <> show before
+          , "starts: " <> show starts
+          , "contains: " <> show contains
+          , "ends: " <> show ends
+          , "after: " <> show after
+          , "xp: " <> show xp
+          , "msegL: " <> show msegL
+          , "msegR: " <> show msegR
+          , "events: " <> show events
+          ]
+   in Debug.trace traceString do maybe id (:) xp (sweep queue' structure')
+
+mergeCrosspoints ::
+  (Ord x, Field x, Conjugate x, Signed x) =>
+  [Crosspoint x] -> Map (Point 2 x) (AtCross x)
+mergeCrosspoints =
+  foldr (Map.unionWith (<>)) Map.empty . morphism \xp ->
+    Map.singleton xp.point xp.atCross
+
+intersections ::
+  (Foldable f, Field x, Conjugate x, Signed x, Show x) =>
+  f (Segment 2 x) -> Map (Point 2 x) (AtCross x)
+intersections segs =
+  let events = Set.fromList (groupStarts (List.sort (foldWith initialize segs)))
+   in mergeCrosspoints (sweep events [])
