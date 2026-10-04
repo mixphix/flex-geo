@@ -1,8 +1,10 @@
 module Flex.Geometry.Line
-  ( sameDirection
-  , parallelV
+  ( Direction (Away, Toward)
+  , away
+  , toward
+  , dependent
   , largestInDirection
-  , Line (through, direction)
+  , Line (through, v)
   , linePoints
   , linePointVector
   , lineAt
@@ -10,39 +12,65 @@ module Flex.Geometry.Line
   , Ray (line)
   , rayPointVector
   , rayAt
-  , Segment (interval)
+  , Segment (direction, interval)
   , segment
   , start
   , midpoint
   , end
   , endpoints
   , segmentAt
+  , rightward
+  , upward
   ) where
 
 import Flex.Geometry.Hyperplane (compareInDirection)
 import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.Category (type (~>) (OrdArrow))
+import Flex.Math.Optics
 
 import Data.Bool
 import Data.Functor qualified as Data
 import Data.Interval
 import Data.Kind (Type)
 import Data.Maybe
+import Data.Type.Ord (type (>))
 import GHC.Err (error)
 import GHC.Records
 import Text.Show (Show)
 
-sameDirection ::
-  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) => V n x -> V n x -> Bool
-sameDirection u v =
-  let dot = u <•> v
-      quad = quadrance u * quadrance v
-   in quad == zero || (quad == dot * dot && sign dot == Positive)
+data Direction
+  = Away
+  | Toward
+  deriving (Eq, Ord, Show)
 
-parallelV ::
+away :: Direction -> Direction
+away = \case
+  Away -> Toward
+  Toward -> Away
+{-# INLINE away #-}
+
+toward ::
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
+  V n x -> V n x -> Maybe Direction
+toward that me = do
+  let dot = that <•> me
+      dsq = quadrance that * quadrance me
+  if
+    | dsq == zero -> nil
+    | dsq == dot * dot -> case sign dot of
+        Positive -> pure Away
+        Unsigned -> nil
+        Negative -> pure Toward
+    | otherwise -> nil
+{-# INLINE toward #-}
+
+dependent ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) => V n x -> V n x -> Bool
-parallelV u v = sameDirection u v || sameDirection u (negative v)
+dependent u v =
+  quadrance u * quadrance v == zero
+    || isJust (toward u v <|> toward u (negative v))
+{-# INLINE dependent #-}
 
 largestInDirection ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
@@ -51,37 +79,38 @@ largestInDirection dir u v = case compareInDirection dir u v of
   LT -> u
   EQ -> max u v
   GT -> v
+{-# INLINE largestInDirection #-}
 
 type Line :: Natural -> Type -> Type
-data Line n x
-  = Line
+data Line n x = Line
   { through :: !(Point n x)
-  , direction :: !(V n x)
+  , v :: !(V n x)
   }
   deriving (Eq, Ord, Show, Data.Functor)
 
 instance Morphisms (->) (->) (Line n) where
   morphism :: (x -> y) -> Line n x -> Line n y
   morphism = Data.fmap
+  {-# INLINE morphism #-}
 
 linePoints ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> Point n x -> Maybe (Line n x)
 linePoints thru@(Point a) (Point b) = do
   guard (a /= b)
-  Just (Line thru (b - a))
+  pure (Line thru (b - a))
 
 linePointVector ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> V n x -> Maybe (Line n x)
 linePointVector p v = do
   guard (v /= zero)
-  Just (Line p v)
+  pure (Line p v)
 
 lineAt ::
   (Addition x x x, Multiplication x x x) =>
   Line n x -> x -> Point n x
-lineAt line t = line.through + Point (t *. line.direction)
+lineAt line t = line.through + Point (t *. line.v)
 
 instance
   (Addition x x x, Multiplication x x x) =>
@@ -93,7 +122,7 @@ instance
 parallel ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   Line n x -> Line n x -> Bool
-parallel line0 line1 = parallelV line0.direction line1.direction
+parallel line0 line1 = dependent line0.v line1.v
 
 type Ray :: Natural -> Type -> Type
 newtype Ray n x = Ray {line :: Line n x}
@@ -121,16 +150,24 @@ instance
   getField = rayAt
 
 type Segment :: Natural -> Type -> Type
-newtype Segment n x = Segment {interval :: Interval (Point n x)}
-  deriving (Eq, Ord, Show)
+data Segment n x = Segment
+  { direction :: Direction
+  , interval :: Interval (Point n x)
+  }
+  deriving (Eq, Show)
+
+_direction :: Lens' (Segment n x) Direction
+_direction = lens (.direction) \(Segment _ i) direction -> Segment direction i
 
 instance (KnownNat n) => Morphisms (~>) (->) (Segment n) where
   morphism :: (x ~> y) -> Segment n x -> Segment n y
-  morphism (OrdArrow x_y) (Segment i) = Segment (morphism (OrdArrow (morphism x_y)) i)
+  morphism (OrdArrow x_y) (Segment dir i) = Segment dir (morphism (OrdArrow (morphism x_y)) i)
 
-segment :: (KnownNat n, Ord x) => Point n x -> Point n x -> Maybe (Segment n x)
-segment p q
-  | p /= q = Just (Segment (p :||: q))
+segment ::
+  (KnownNat n, Ord x) =>
+  Direction -> Point n x -> Point n x -> Maybe (Segment n x)
+segment dir p q
+  | p /= q = pure (Segment dir (p :||: q))
   | otherwise = Nothing
 
 instance
@@ -138,32 +175,66 @@ instance
   HasField "line" (Segment n x) (Line n x)
   where
   getField :: Segment n x -> Line n x
-  getField s = Line s.start (s.end - s.start).v
+  getField s = case s.direction of
+    Toward -> Line s.start (s.end - s.start).v
+    Away -> Line s.end (s.start - s.end).v
+
+instance
+  (KnownNat n, Ord x, AdditiveGroup x) =>
+  HasField "ray" (Segment n x) (Ray n x)
+  where
+  getField :: Segment n x -> Ray n x
+  getField s = Ray s.line
 
 start :: (KnownNat n, Ord x) => Segment n x -> Point n x
-start (Segment (x :--: _)) = x
+start (Segment dir (l :--: u)) = case dir of
+  Toward -> u
+  Away -> l
 start _ = error "infinite start/end in start"
 
 midpoint :: (KnownNat n, Ord x, Field x) => Segment n x -> Point n x
-midpoint (Segment (x :--: y)) = lerp (one / (one + one)) x y
+midpoint (Segment _ (x :--: y)) = lerp (one / (one + one)) x y
 midpoint _ = error "infinite start/end in midpoint"
 
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
-end (Segment (_ :--: x)) = x
+end (Segment dir (l :--: u)) = case dir of
+  Toward -> l
+  Away -> u
 end _ = error "infinite start/end in end"
 
 endpoints :: (KnownNat n, Ord x) => Segment n x -> [Point n x]
-endpoints (Segment (x :--: y)) = [x, y]
+endpoints (Segment dir (l :--: u)) = case dir of
+  Toward -> [l, u]
+  Away -> [u, l]
 endpoints _ = error "infinite start/end in endpoints"
+
+instance (KnownNat n, Ord x) => Ord (Segment n x) where
+  compare :: Segment n x -> Segment n x -> Ordering
+  compare (Segment d0 (p0 :--: q0)) (Segment d1 (p1 :--: q1)) =
+    compare p0 p1 <> compare q0 q1 <> compare d1 d0
+  compare _ _ = error "infinite start/end in compare"
 
 segmentAt ::
   (KnownNat n, Ord x, AdditiveGroup x, Multiplicative x) =>
   Segment n x -> x -> Maybe (Point n x)
-segmentAt (Segment (s :--: e)) x = do
+segmentAt (Segment dir (s :--: e)) x = do
   guard (Meridian x `within` (zero :||: one))
-  line <- linePoints s e
-  Just (line.at x)
-segmentAt _ _ = Nothing
+  line <- case dir of
+    Toward -> linePoints s e
+    Away -> linePoints e s
+  pure (line.at x)
+segmentAt _ _ = nil
+
+rightward :: Segment n x -> Segment n x
+rightward = _direction .~ Toward
+
+upward :: (KnownNat n, n > 1, Ord x) => Segment n x -> Segment n x
+upward seg = case seg.interval of
+  l :--: u -> case compare l.y u.y of
+    LT -> seg
+    EQ -> rightward seg
+    GT -> (_direction .~ Away) seg
+  _ -> error "infinite start/end in upward"
 
 instance (KnownNat n, Ord x) => HasField "start" (Segment n x) (Point n x) where
   getField :: Segment n x -> Point n x
@@ -171,6 +242,16 @@ instance (KnownNat n, Ord x) => HasField "start" (Segment n x) (Point n x) where
 instance (KnownNat n, Ord x) => HasField "end" (Segment n x) (Point n x) where
   getField :: Segment n x -> Point n x
   getField = end
+instance (KnownNat n, Ord x) => HasField "least" (Segment n x) (Point n x) where
+  getField :: Segment n x -> Point n x
+  getField (Segment _ i) = case i of
+    l :--: _ -> l
+    _ -> error "infinite start/end in least"
+instance (KnownNat n, Ord x) => HasField "greatest" (Segment n x) (Point n x) where
+  getField :: Segment n x -> Point n x
+  getField (Segment _ i) = case i of
+    _ :--: u -> u
+    _ -> error "infinite start/end in greatest"
 instance
   (KnownNat n, Ord x, AdditiveGroup x, Multiplicative x) =>
   HasField "atMaybe" (Segment n x) (x -> Maybe (Point n x))

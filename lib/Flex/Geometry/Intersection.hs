@@ -1,3 +1,4 @@
+{-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
@@ -11,6 +12,7 @@ import Flex.Geometry.Point
 import Flex.Geometry.Polygon
 import Flex.Geometry.Sphere
 import Flex.Math
+import Flex.Math.Category qualified as Flex
 import Flex.Math.LieBracket
 import Flex.Math.Matrix
 import Flex.Math.Optics
@@ -19,8 +21,6 @@ import Data.Bool
 import Data.Either
 import Data.Interval
   ( intersect
-  , lowerBound
-  , upperBound
   , within
   , data (:--:)
   )
@@ -32,7 +32,6 @@ import Data.Tuple
 import Data.Type.Equality (type (~))
 import Data.Type.Ord
 import GHC.Err (error)
-import GHC.Real (fromIntegral)
 import GHC.TypeNats
 import Text.Show (Show)
 
@@ -48,7 +47,7 @@ instance
   pointUpon :: Point n x -> Line n x -> Bool
   pointUpon a line =
     a == line.through
-      || zero `List.elem` orthogonalize [line.through -. a, line.direction]
+      || zero `List.elem` orthogonalize [line.through -. a, line.v]
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
@@ -56,9 +55,9 @@ instance
   where
   pointUpon :: Point n x -> Ray n x -> Bool
   pointUpon a ray =
-    a == ray.line.through || do
+    a == ray.line.through || Flex.do
       pointUpon a ray.line
-        && sameDirection (a -. ray.line.through) ray.line.direction
+        && toward (a -. ray.line.through) ray.line.v == Just Toward
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -116,11 +115,11 @@ instance
   pointUpon p hs =
     let side = compare zero (hs.hyperplane.at p)
      in case hs.direction of
-          Upward -> case side of
+          Toward -> case side of
             LT -> Outside
             EQ -> Boundary
             GT -> Inside
-          Downward -> case side of
+          Away -> case side of
             LT -> Inside
             EQ -> Boundary
             GT -> Outside
@@ -140,9 +139,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Line n x -> Maybe (Intersect (Point n x) (Line n x))
-  intersection p line
-    | pointUpon p line = Just (PointLineIntersection p)
-    | otherwise = Nothing
+  intersection p line =
+    guard (pointUpon p line) >> pure (PointLineIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
@@ -153,9 +151,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Point n x -> Maybe (Intersect (Line n x) (Point n x))
-  intersection line p
-    | pointUpon p line = Just (LinePointIntersection p)
-    | otherwise = Nothing
+  intersection line p =
+    guard (pointUpon p line) >> pure (LinePointIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
@@ -166,9 +163,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Ray n x -> Maybe (Intersect (Point n x) (Ray n x))
-  intersection p q
-    | pointUpon p q = Just (PointRayIntersection p)
-    | otherwise = Nothing
+  intersection p q =
+    guard (pointUpon p q) >> pure (PointRayIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -179,9 +175,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Segment n x -> Maybe (Intersect (Point n x) (Segment n x))
-  intersection p seg
-    | pointUpon p seg = Just (PointSegmentIntersection p)
-    | otherwise = Nothing
+  intersection p seg =
+    guard (pointUpon p seg) >> pure (PointSegmentIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -192,9 +187,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Point n x -> Maybe (Intersect (Segment n x) (Point n x))
-  intersection seg p
-    | pointUpon p seg = Just (SegmentPointIntersection p)
-    | otherwise = Nothing
+  intersection seg p =
+    guard (pointUpon p seg) >> pure (SegmentPointIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
@@ -207,29 +201,29 @@ instance
   intersection ::
     Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
   intersection line0 line1
-    | parallel line0 line1 = do
+    | parallel line0 line1 = Flex.do
         guard (pointUpon line0.through line1 && pointUpon line1.through line0)
         pure (LineLineLineIntersection line0)
-    | otherwise = do
-        sys <- uncolumns @n @2 [line0.direction, negative line1.direction]
+    | otherwise = Flex.do
+        sys <- uncolumns @n @2 [line0.v, negative line1.v]
         let rs = rows sys
             xs = orthogonalize rs
         case List.filter
           ((zero /=) . quadrance . snd)
           (List.zip [0 ..] xs) of
-          [] -> Nothing
-          [_] -> Just (LineLineLineIntersection line0)
-          (i, _) : (j, _) : _ -> do
+          [] -> nil
+          [_] -> pure (LineLineLineIntersection line0)
+          (i, _) : (j, _) : _ -> Flex.do
             r <- unrows @2 @2 [rs List.!! i, rs List.!! j]
             guard (determinant r /= zero)
             let s =
                   negative
                     ( V2
-                        (line0.through.v ! fromIntegral i - line1.through.v ! fromIntegral i)
-                        (line0.through.v ! fromIntegral j - line1.through.v ! fromIntegral j)
+                        (line0.through.v ! from i - line1.through.v ! from i)
+                        (line0.through.v ! from j - line1.through.v ! from j)
                     )
                 x = system r s
-            Just (LineLinePointIntersection (lineAt line0 (x ! 0)))
+            pure (LineLinePointIntersection (lineAt line0 (x ! 0)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -313,24 +307,30 @@ instance
   intersection ray0 ray1 =
     intersection ray0.line ray1.line >>= \case
       LineLineLineIntersection line
-        | pointUpon line.through ray0 && pointUpon line.through ray1 ->
-            pure
-              if sameDirection ray0.line.direction ray1.line.direction
-                then RayRayRayIntersection ray0
-                else case segment ray0.line.through ray1.line.through of
-                  Nothing -> RayRayPointIntersection ray0.line.through
-                  Just seg -> RayRaySegmentIntersection seg
-        | pointUpon line.through ray0 -> do
-            guard (sameDirection ray0.line.direction ray1.line.direction)
-            ray <- rayPointVector ray1.line.through line.direction
+        | pointUpon line.through ray0 && pointUpon line.through ray1
+        , Just dir <- toward ray0.line.v ray1.line.v -> pure case dir of
+            Toward -> RayRayRayIntersection ray0
+            Away ->
+              let o = (largestInDirection ray1.line.v)
+                    Flex.do ray0.line.through
+                    Flex.do ray1.line.through
+                  i = (largestInDirection ray0.line.v)
+                    Flex.do ray0.line.through
+                    Flex.do ray1.line.through
+               in case segment Toward o i of
+                    Nothing -> RayRayPointIntersection ray0.line.through
+                    Just seg -> RayRaySegmentIntersection seg
+        | pointUpon line.through ray0 -> Flex.do
+            _ <- toward line.v ray1.line.v
+            ray <- rayPointVector ray1.line.through ray0.line.v
             pure (RayRayRayIntersection ray)
-        | pointUpon line.through ray1 -> do
-            guard (sameDirection ray0.line.direction ray1.line.direction)
-            ray <- rayPointVector ray0.line.through line.direction
+        | pointUpon line.through ray1 -> Flex.do
+            _ <- toward line.v ray1.line.v
+            ray <- rayPointVector ray0.line.through line.v
             pure (RayRayRayIntersection ray)
         | otherwise -> Nothing
       LineLinePointIntersection p
-        | pointUpon p ray0 -> Just (RayRayPointIntersection p)
+        | pointUpon p ray0 && pointUpon p ray1 -> Just (RayRayPointIntersection p)
         | otherwise -> Nothing
 
 instance
@@ -345,7 +345,7 @@ instance
     Ray n x -> Segment n x -> Maybe (Intersect (Ray n x) (Segment n x))
   intersection ray seg =
     intersection ray.line seg >>= \case
-      LineSegmentPointIntersection p -> do
+      LineSegmentPointIntersection p -> Flex.do
         guard (pointUpon p ray)
         pure (RaySegmentPointIntersection p)
       LineSegmentSegmentIntersection _
@@ -354,9 +354,9 @@ instance
         | pointUpon ray.line.through seg ->
             morphism
               RaySegmentSegmentIntersection
-              ( segment ray.line.through do
+              ( segment Toward ray.line.through Flex.do
                   largestInDirection
-                    ray.line.direction
+                    ray.line.v
                     (seg.start - ray.line.through)
                     (seg.end - ray.line.through)
               )
@@ -372,24 +372,24 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Ray n x -> Maybe (Intersect (Segment n x) (Ray n x))
-  intersection seg ray = case intersection ray.line seg of
-    Just (LineSegmentPointIntersection p)
-      | pointUpon p ray -> Just (SegmentRayPointIntersection p)
-      | otherwise -> Nothing
-    Just (LineSegmentSegmentIntersection _)
-      | pointUpon seg.start ray && pointUpon seg.end ray ->
-          Just (SegmentRaySegmentIntersection seg)
-      | pointUpon ray.line.through seg ->
-          morphism
-            SegmentRaySegmentIntersection
-            ( segment ray.line.through do
-                largestInDirection
-                  ray.line.direction
-                  (seg.start - ray.line.through)
-                  (seg.end - ray.line.through)
-            )
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection seg ray =
+    intersection ray.line seg >>= \case
+      LineSegmentPointIntersection p -> Flex.do
+        guard (pointUpon p ray)
+        pure (SegmentRayPointIntersection p)
+      LineSegmentSegmentIntersection _
+        | pointUpon seg.start ray && pointUpon seg.end ray ->
+            Just (SegmentRaySegmentIntersection seg)
+        | pointUpon ray.line.through seg ->
+            morphism
+              SegmentRaySegmentIntersection
+              ( segment Toward ray.line.through Flex.do
+                  largestInDirection
+                    ray.line.v
+                    (seg.start - ray.line.through)
+                    (seg.end - ray.line.through)
+              )
+        | otherwise -> Nothing
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
@@ -401,19 +401,15 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Segment n x -> Maybe (Intersect (Segment n x) (Segment n x))
-  intersection seg0 seg1 = case intersection seg0.line seg1.line of
-    Just (LineLineLineIntersection _) -> case (seg0.interval, seg1.interval) of
-      (s0, s1) -> morphism SegmentSegmentSegmentIntersection do
-        int <- s0 `intersect` s1
-        case int of
-          s :--: e -> segment s e
-          _ -> Nothing
-    Just (LineLinePointIntersection p) -> case (seg0.interval, seg1.interval) of
-      (s0, s1)
-        | Meridian p `within` s0 && Meridian p `within` s1 ->
-            Just (SegmentSegmentPointIntersection p)
-        | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection seg0 seg1 =
+    intersection seg0.line seg1.line >>= \case
+      LineLineLineIntersection _ -> morphism SegmentSegmentSegmentIntersection Flex.do
+        intersect seg0.interval seg1.interval >>= \case
+          s :--: e -> segment seg0.direction s e
+          _ -> nil
+      LineLinePointIntersection p -> Flex.do
+        guard (Meridian p `within` seg0.interval && Meridian p `within` seg1.interval)
+        pure (SegmentSegmentPointIntersection p)
 
 instance
   (KnownNat n, Eq x, Root x, Conjugate x) =>
@@ -424,9 +420,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Sphere n x -> Maybe (Intersect (Point n x) (Sphere n x))
-  intersection p sphere
-    | pointUpon p sphere = Just (PointSpherePointIntersection p)
-    | otherwise = Nothing
+  intersection p sphere =
+    guard (pointUpon p sphere) >> pure (PointSpherePointIntersection p)
 
 instance
   (KnownNat n, Eq x, Root x, Conjugate x) =>
@@ -437,9 +432,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Sphere n x -> Point n x -> Maybe (Intersect (Sphere n x) (Point n x))
-  intersection sphere p
-    | pointUpon p sphere = Just (SpherePointPointIntersection p)
-    | otherwise = Nothing
+  intersection sphere p =
+    guard (pointUpon p sphere) >> pure (SpherePointPointIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -451,20 +445,21 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Sphere n x -> Maybe (Intersect (Line n x) (Sphere n x))
-  intersection line sphere = do
+  intersection line sphere = Flex.do
     let Point cq = sphere.centre - line.through
-        ScalarV a = quadrance line.direction
-        ScalarV h = line.direction <•> cq
+        ScalarV a = quadrance line.v
+        ScalarV h = line.v <•> cq
         ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
         discrim = join (*) h - a * c
     guard (discrim >= zero)
-    if discrim == zero
-      then Just (LineSphereTangentIntersection (lineAt line (h / a)))
-      else do
-        let sd = 2 √ discrim
-            rt1 = (h - sd) / a
-            rt2 = (h + sd) / a
-        Just (LineSphereTwoPointIntersection (lineAt line rt1) (lineAt line rt2))
+    pure
+      if discrim == zero
+        then LineSphereTangentIntersection (lineAt line (h / a))
+        else
+          let sd = 2 √ discrim
+              rt1 = (h - sd) / a
+              rt2 = (h + sd) / a
+           in LineSphereTwoPointIntersection (lineAt line rt1) (lineAt line rt2)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -476,20 +471,20 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Sphere n x -> Line n x -> Maybe (Intersect (Sphere n x) (Line n x))
-  intersection sphere line = do
+  intersection sphere line = Flex.do
     let Point cq = sphere.centre - line.through
-        ScalarV a = quadrance line.direction
-        ScalarV h = line.direction <•> cq
+        ScalarV a = quadrance line.v
+        ScalarV h = line.v <•> cq
         ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
         discrim = join (*) h - a * c
     guard (discrim >= zero)
     if discrim == zero
       then Just (SphereLineTangentIntersection (lineAt line (h / a)))
-      else do
+      else pure Flex.do
         let sd = 2 √ discrim
             rt1 = (h - sd) / a
             rt2 = (h + sd) / a
-        Just (SphereLineTwoPointIntersection (lineAt line rt1) (lineAt line rt2))
+        SphereLineTwoPointIntersection (lineAt line rt1) (lineAt line rt2)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -502,17 +497,16 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Sphere n x -> Maybe (Intersect (Segment n x) (Sphere n x))
-  intersection seg sphere = case intersection seg.line sphere of
-    Just (LineSphereTangentIntersection p)
-      | pointUpon p seg -> Just (SegmentSphereTangentIntersection p)
-      | otherwise -> Nothing
-    Just (LineSphereTwoPointIntersection p q)
-      | pointUpon p seg && pointUpon q seg ->
-          Just (SegmentSphereTwoPointIntersection p q)
-      | pointUpon p seg -> Just (SegmentSpherePointIntersection p)
-      | pointUpon q seg -> Just (SegmentSpherePointIntersection q)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection seg sphere =
+    intersection seg.line sphere >>= \case
+      LineSphereTangentIntersection p ->
+        guard (pointUpon p seg) >> pure (SegmentSphereTangentIntersection p)
+      LineSphereTwoPointIntersection p q
+        | pointUpon p seg && pointUpon q seg ->
+            pure (SegmentSphereTwoPointIntersection p q)
+        | pointUpon p seg -> pure (SegmentSpherePointIntersection p)
+        | pointUpon q seg -> pure (SegmentSpherePointIntersection q)
+        | otherwise -> nil
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -527,17 +521,16 @@ instance
     Sphere n x ->
     Segment n x ->
     Maybe (Intersect (Sphere n x) (Segment n x))
-  intersection sphere seg = case intersection sphere seg.line of
-    Just (SphereLineTangentIntersection p)
-      | pointUpon p seg -> Just (SphereSegmentTangentIntersection p)
-      | otherwise -> Nothing
-    Just (SphereLineTwoPointIntersection p q)
-      | pointUpon p seg && pointUpon q seg ->
-          Just (SphereSegmentTwoPointIntersection p q)
-      | pointUpon p seg -> Just (SphereSegmentPointIntersection p)
-      | pointUpon q seg -> Just (SphereSegmentPointIntersection q)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection sphere seg =
+    intersection sphere seg.line >>= \case
+      SphereLineTangentIntersection p ->
+        guard (pointUpon p seg) >> pure (SphereSegmentTangentIntersection p)
+      SphereLineTwoPointIntersection p q
+        | pointUpon p seg && pointUpon q seg ->
+            pure (SphereSegmentTwoPointIntersection p q)
+        | pointUpon p seg -> pure (SphereSegmentPointIntersection p)
+        | pointUpon q seg -> pure (SphereSegmentPointIntersection q)
+        | otherwise -> nil
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -548,9 +541,7 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Ball n x -> Maybe (Intersect (Point n x) (Ball n x))
-  intersection p ball
-    | pointUpon p ball = Just (PointBallIntersection p)
-    | otherwise = Nothing
+  intersection p ball = guard (pointUpon p ball) >> pure (PointBallIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -561,9 +552,7 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Ball n x -> Point n x -> Maybe (Intersect (Ball n x) (Point n x))
-  intersection ball p
-    | pointUpon p ball = Just (BallPointIntersection p)
-    | otherwise = Nothing
+  intersection ball p = guard (pointUpon p ball) >> pure (BallPointIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -575,11 +564,11 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Ball n x -> Maybe (Intersect (Line n x) (Ball n x))
-  intersection line (Ball sphere) = case intersection line sphere of
-    Just (LineSphereTwoPointIntersection p q) ->
-      morphism LineBallSegmentIntersection (segment p q)
-    Just (LineSphereTangentIntersection p) -> Just (LineBallTangentIntersection p)
-    Nothing -> Nothing
+  intersection line (Ball sphere) =
+    intersection line sphere >>= \case
+      LineSphereTwoPointIntersection p q ->
+        morphism LineBallSegmentIntersection (segment Toward p q)
+      LineSphereTangentIntersection p -> pure (LineBallTangentIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -590,11 +579,11 @@ instance
     | BallLineSegmentIntersection (Segment n x)
     deriving (Eq, Ord, Show)
   intersection :: Ball n x -> Line n x -> Maybe (Intersect (Ball n x) (Line n x))
-  intersection (Ball sphere) line = case intersection line sphere of
-    Just (LineSphereTwoPointIntersection p q) ->
-      morphism BallLineSegmentIntersection (segment p q)
-    Just (LineSphereTangentIntersection p) -> Just (BallLineTangentIntersection p)
-    Nothing -> Nothing
+  intersection (Ball sphere) line =
+    intersection line sphere >>= \case
+      LineSphereTwoPointIntersection p q ->
+        morphism BallLineSegmentIntersection (segment Toward p q)
+      LineSphereTangentIntersection p -> Just (BallLineTangentIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -607,20 +596,17 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Ball n x -> Maybe (Intersect (Segment n x) (Ball n x))
-  intersection seg0 ball = case intersection seg0.line ball of
-    Just (LineBallSegmentIntersection seg1) -> case (seg0.interval, seg1.interval) of
-      (s0, s1) -> case s0 `intersect` s1 of
-        Just int
-          | fst (lowerBound int) == fst (upperBound int) ->
-              Just (suspension e SegmentBallEndpointIntersection e (fst (lowerBound int)))
-        Just (l :--: u) -> morphism SegmentBallSegmentIntersection (segment l u)
-        _ -> Nothing
-       where
-        e = error "intersection: infinite segment"
-    Just (LineBallTangentIntersection p)
-      | pointUpon p seg0 -> Just (SegmentBallTangentIntersection p)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection seg0 ball =
+    intersection seg0.line ball >>= \case
+      LineBallSegmentIntersection seg1 ->
+        intersect seg0.interval seg1.interval >>= \case
+          l :--: u
+            | l == u -> pure (SegmentBallEndpointIntersection l)
+            | otherwise -> morphism SegmentBallSegmentIntersection (segment Toward l u)
+          _ -> error "infinite start/end in intersection"
+      LineBallTangentIntersection p -> Flex.do
+        guard (pointUpon p seg0)
+        pure (SegmentBallTangentIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -633,20 +619,17 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Ball n x -> Segment n x -> Maybe (Intersect (Ball n x) (Segment n x))
-  intersection ball seg0 = case intersection ball seg0.line of
-    Just (BallLineSegmentIntersection seg1) -> case (seg0.interval, seg1.interval) of
-      (s0, s1) -> case s0 `intersect` s1 of
-        Just int
-          | fst (lowerBound int) == fst (upperBound int) ->
-              Just (suspension e BallSegmentEndpointIntersection e (fst (lowerBound int)))
-        Just (l :--: u) -> morphism BallSegmentSegmentIntersection (segment l u)
-        _ -> Nothing
-       where
-        e = error "intersection: infinite segment"
-    Just (BallLineTangentIntersection p)
-      | pointUpon p seg0 -> Just (BallSegmentTangentIntersection p)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection ball seg0 =
+    intersection ball seg0.line >>= \case
+      BallLineSegmentIntersection seg1 ->
+        intersect seg0.interval seg1.interval >>= \case
+          l :--: u
+            | l == u -> pure (BallSegmentEndpointIntersection l)
+            | otherwise -> morphism BallSegmentSegmentIntersection (segment Toward l u)
+          _ -> error "infinite start/end in intersection"
+      BallLineTangentIntersection p -> Flex.do
+        guard (pointUpon p seg0)
+        pure (BallSegmentTangentIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
@@ -657,9 +640,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Plane n x -> Maybe (Intersect (Point n x) (Plane n x))
-  intersection p plane
-    | pointUpon p plane = Just (PointPlaneIntersection p)
-    | otherwise = Nothing
+  intersection p plane =
+    guard (pointUpon p plane) >> pure (PointPlaneIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
@@ -670,9 +652,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Plane n x -> Point n x -> Maybe (Intersect (Plane n x) (Point n x))
-  intersection plane p
-    | pointUpon p plane = Just (PlanePointIntersection p)
-    | otherwise = Nothing
+  intersection plane p =
+    guard (pointUpon p plane) >> pure (PlanePointIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x) =>
@@ -684,39 +665,36 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Plane n x -> Maybe (Intersect (Line n x) (Plane n x))
-  intersection line plane = do
-    let Point tt = line.through - plane.through
+  intersection line plane = Flex.do
+    let tt = line.through -. plane.through
         tt' = projection plane.direction0 tt + projection plane.direction1 tt
         [w0, w1] = orthogonalize [plane.direction0, plane.direction1]
-        l = projection w0 line.direction + projection w1 line.direction
+        l = projection w0 line.v + projection w1 line.v
     if
-      | quadrance tt == zero && l /= line.direction ->
-          Just (LinePlanePointIntersection line.through)
-      | tt == tt' -> Just (LinePlaneLineIntersection line)
-      | l == line.direction -> Nothing
-      | otherwise -> do
+      | quadrance tt == zero && l /= line.v ->
+          pure (LinePlanePointIntersection line.through)
+      | tt == tt' -> pure (LinePlaneLineIntersection line)
+      | l == line.v -> nil
+      | otherwise -> Flex.do
           sys <-
-            uncolumns @n @3 [negative line.direction, plane.direction0, plane.direction1]
+            uncolumns @n @3 [negative line.v, plane.direction0, plane.direction1]
           let rs = rows sys
               xs = orthogonalize rs
           case List.filter
             ((zero /=) . quadrance . snd)
             (List.zip [0 ..] xs) of
-            [] -> Nothing
-            [_] -> Just (LinePlaneLineIntersection line)
-            [_, _] -> Just (LinePlaneLineIntersection line)
-            (i, _) : (j, _) : (k, _) : _ -> do
+            [] -> nil
+            [_] -> pure (LinePlaneLineIntersection line)
+            [_, _] -> pure (LinePlaneLineIntersection line)
+            (i, _) : (j, _) : (k, _) : _ -> Flex.do
               r <- unrows @3 @3 [rs List.!! i, rs List.!! j, rs List.!! k]
               guard (determinant r /= zero)
-              let x =
-                    system
-                      r
-                      ( V3
-                          (line.through.v ! fromIntegral i - plane.through.v ! fromIntegral i)
-                          (line.through.v ! fromIntegral j - plane.through.v ! fromIntegral j)
-                          (line.through.v ! fromIntegral k - plane.through.v ! fromIntegral k)
-                      )
-              Just (LinePlanePointIntersection (lineAt line (x ! 0)))
+              let x = system r do
+                    V3
+                      do line.through.v ! from i - plane.through.v ! from i
+                      do line.through.v ! from j - plane.through.v ! from j
+                      do line.through.v ! from k - plane.through.v ! from k
+              pure (LinePlanePointIntersection (lineAt line (x ! 0)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -728,12 +706,11 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Plane n x -> Maybe (Intersect (Segment n x) (Plane n x))
-  intersection seg plane = case intersection seg.line plane of
-    Just (LinePlaneLineIntersection _) -> Just (SegmentPlaneSegmentIntersection seg)
-    Just (LinePlanePointIntersection p)
-      | pointUpon p seg -> Just (SegmentPlanePointIntersection p)
-      | otherwise -> Nothing
-    Nothing -> Nothing
+  intersection seg plane =
+    intersection seg.line plane >>= \case
+      LinePlaneLineIntersection _ -> pure (SegmentPlaneSegmentIntersection seg)
+      LinePlanePointIntersection p ->
+        guard (pointUpon p seg) >> pure (SegmentPlanePointIntersection p)
 
 instance
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
@@ -746,7 +723,7 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Plane n x -> Plane n x -> Maybe (Intersect (Plane n x) (Plane n x))
-  intersection plane0 plane1 = do
+  intersection plane0 plane1 = Flex.do
     let Point tt = plane0.through - plane1.through
         tt' = projection plane0.direction0 tt + projection plane0.direction1 tt
         dm =
@@ -757,7 +734,7 @@ instance
             + projection plane0.direction1 plane1.direction1
     if
       | quadrance tt == zero && dm /= plane1.direction0 && dn /= plane1.direction1 ->
-          Just (PlanePlanePointIntersection plane0.through)
+          pure (PlanePlanePointIntersection plane0.through)
       | quadrance tt == zero && dm /= plane1.direction0 ->
           morphism
             PlanePlaneLineIntersection
@@ -767,9 +744,9 @@ instance
             PlanePlaneLineIntersection
             (linePointVector plane0.through plane1.direction1)
       | tt == tt' && dm == plane1.direction0 && dn == plane1.direction1 ->
-          Just (PlanePlanePlaneIntersection plane0)
-      | dm == plane1.direction0 && dn == plane1.direction1 -> Nothing
-      | otherwise -> do
+          pure (PlanePlanePlaneIntersection plane0)
+      | dm == plane1.direction0 && dn == plane1.direction1 -> nil
+      | otherwise -> Flex.do
           let a0 = plane0.through.v
               a1 = a0 - plane0.direction0
               a2 = a0 - plane0.direction1
@@ -785,41 +762,41 @@ instance
             [] -> Nothing
             [_] -> Just (PlanePlanePlaneIntersection plane0)
             [_, _] -> Just (PlanePlanePlaneIntersection plane0)
-            [(i, _), (j, _), (k, _)] -> do
-              let a03 = Point do
+            [(i, _), (j, _), (k, _)] -> Flex.do
+              let a03 = Point Flex.do
                     V3
-                      (plane0.through.v ! fromIntegral i)
-                      (plane0.through.v ! fromIntegral j)
-                      (plane0.through.v ! fromIntegral k)
+                      (plane0.through.v ! from i)
+                      (plane0.through.v ! from j)
+                      (plane0.through.v ! from k)
                   ad0 =
                     V3
-                      (plane0.direction0 ! fromIntegral i)
-                      (plane0.direction0 ! fromIntegral j)
-                      (plane0.direction0 ! fromIntegral k)
+                      (plane0.direction0 ! from i)
+                      (plane0.direction0 ! from j)
+                      (plane0.direction0 ! from k)
                   ad1 =
                     V3
-                      (plane0.direction1 ! fromIntegral i)
-                      (plane0.direction1 ! fromIntegral j)
-                      (plane0.direction1 ! fromIntegral k)
+                      (plane0.direction1 ! from i)
+                      (plane0.direction1 ! from j)
+                      (plane0.direction1 ! from k)
                   n0 = ad0 >< ad1
-                  b03 = Point do
+                  b03 = Point Flex.do
                     V3
-                      (plane1.through.v ! fromIntegral i)
-                      (plane1.through.v ! fromIntegral j)
-                      (plane1.through.v ! fromIntegral k)
+                      (plane1.through.v ! from i)
+                      (plane1.through.v ! from j)
+                      (plane1.through.v ! from k)
                   bd0 =
                     V3
-                      (plane1.direction0 ! fromIntegral i)
-                      (plane1.direction0 ! fromIntegral j)
-                      (plane1.direction0 ! fromIntegral k)
+                      (plane1.direction0 ! from i)
+                      (plane1.direction0 ! from j)
+                      (plane1.direction0 ! from k)
                   bd1 =
                     V3
-                      (plane1.direction1 ! fromIntegral i)
-                      (plane1.direction1 ! fromIntegral j)
-                      (plane1.direction1 ! fromIntegral k)
+                      (plane1.direction1 ! from i)
+                      (plane1.direction1 ! from j)
+                      (plane1.direction1 ! from k)
                   n1 = bd0 >< bd1
                   dir = n0 >< n1
-                  dir' = vn @n \n -> if n `List.elem` morphism fromIntegral [i, j, k] then dir ! n else one
+                  dir' = vn @n \n -> if n `List.elem` morphism from [i, j, k] then dir ! n else one
               a <- planePointVectors a03 ad0 ad1
               b <- planePointVectors b03 bd0 bd1
               let d0 = planeEquation a ! 3
@@ -830,21 +807,21 @@ instance
                         V 3 x
                     )
                       /. (quadrance n0 * quadrance n1 - join (*) (n0 <•> n1))
-                  p' = vn @n \n -> if n `List.elem` morphism fromIntegral [i, j, k] then p ! n else zero
+                  p' = vn @n \n -> if n `List.elem` morphism from [i, j, k] then p ! n else zero
               morphism PlanePlaneLineIntersection (linePointVector (Point p') dir')
-            (i, _) : (j, _) : (k, _) : (l, _) : _ -> do
+            (i, _) : (j, _) : (k, _) : (l, _) : _ -> Flex.do
               r <- unrows @4 @4 [rs List.!! i, rs List.!! j, rs List.!! k, rs List.!! l]
               guard (determinant r /= zero)
               let x =
                     system
                       r
                       ( V4
-                          ((a0 - b0) ! fromIntegral i)
-                          ((a0 - b0) ! fromIntegral j)
-                          ((a0 - b0) ! fromIntegral k)
-                          ((a0 - b0) ! fromIntegral l)
+                          ((a0 - b0) ! from i)
+                          ((a0 - b0) ! from j)
+                          ((a0 - b0) ! from k)
+                          ((a0 - b0) ! from l)
                       )
-              Just (PlanePlanePointIntersection (planeAt plane0 (x ! 0) (x ! 1)))
+              pure (PlanePlanePointIntersection (planeAt plane0 (x ! 0) (x ! 1)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -852,8 +829,8 @@ instance
   where
   pointUpon :: Point 2 x -> Polygon x -> Bool
   pointUpon p poly =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        Just ray = do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
+        Just ray = Flex.do
           rayPointVector
             p
             if p == centroid poly then V2 one zero else p -. centroid poly
@@ -871,9 +848,8 @@ instance
     Point 2 x ->
     Polygon x ->
     Maybe (Intersect (Point 2 x) (Polygon x))
-  intersection p poly
-    | pointUpon p poly = Just (PointPolygonIntersection p)
-    | otherwise = Nothing
+  intersection p poly =
+    guard (pointUpon p poly) >> pure (PointPolygonIntersection p)
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -886,9 +862,8 @@ instance
     Polygon x ->
     Point 2 x ->
     Maybe (Intersect (Polygon x) (Point 2 x))
-  intersection poly p
-    | pointUpon p poly = Just (PolygonPointIntersection p)
-    | otherwise = Nothing
+  intersection poly p =
+    guard (pointUpon p poly) >> pure (PolygonPointIntersection p)
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -901,8 +876,8 @@ instance
     Line 2 x ->
     Polygon x ->
     Maybe (Intersect (Line 2 x) (Polygon x))
-  intersection line poly =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+  intersection line poly = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
         intersections = List.sort (justs (intersection line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
@@ -910,12 +885,14 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg
             : LineSegmentSegmentIntersection seg'
             : rest
@@ -923,7 +900,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg.start seg'.end))
+                        (maybeToList (segment Toward seg.start seg'.end))
                         <> rest
                     )
               | otherwise ->
@@ -935,7 +912,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest)
-              | Just seg' <- segment p q
+              | Just seg' <- segment Toward p q
               , pointUpon (midpoint seg') poly ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentSegmentIntersection seg' : rest)
@@ -954,9 +931,8 @@ instance
             | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
-     in if List.null intersections
-          then Nothing
-          else Just (LinePolygonIntersection (happenings intersections))
+    guard (not (List.null intersections))
+    pure (LinePolygonIntersection (happenings intersections))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -969,8 +945,8 @@ instance
     Polygon x ->
     Line 2 x ->
     Maybe (Intersect (Polygon x) (Line 2 x))
-  intersection poly line =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+  intersection poly line = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
         intersections = List.sort (justs (intersection line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
@@ -978,12 +954,14 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg
             : LineSegmentSegmentIntersection seg'
             : rest
@@ -991,7 +969,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg.start seg'.end))
+                        (maybeToList (segment Toward seg.start seg'.end))
                         <> rest
                     )
               | otherwise ->
@@ -1003,7 +981,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest)
-              | Just seg' <- segment p q
+              | Just seg' <- segment Toward p q
               , pointUpon (midpoint seg') poly ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentSegmentIntersection seg' : rest)
@@ -1022,9 +1000,8 @@ instance
             | otherwise -> Left p : happenings (LineSegmentSegmentIntersection seg : rest)
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
-     in if List.null intersections
-          then Nothing
-          else Just (PolygonLineIntersection (happenings intersections))
+    guard (not (List.null intersections))
+    pure (PolygonLineIntersection (happenings intersections))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1037,8 +1014,8 @@ instance
     Segment 2 x ->
     Polygon x ->
     Maybe (Intersect (Segment 2 x) (Polygon x))
-  intersection seg poly =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+  intersection seg poly = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
         intersections = List.sort (justs (intersection seg.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
@@ -1046,12 +1023,14 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg'
             : LineSegmentSegmentIntersection seg''
             : rest
@@ -1059,7 +1038,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg'.start seg''.end))
+                        (maybeToList (segment Toward seg'.start seg''.end))
                         <> rest
                     )
               | otherwise ->
@@ -1071,7 +1050,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg' : LineSegmentPointIntersection p : rest)
-              | Just seg'' <- segment p q
+              | Just seg'' <- segment Toward p q
               , pointUpon (midpoint seg'') poly ->
                   happenings
                     ( LineSegmentSegmentIntersection seg'
@@ -1099,10 +1078,8 @@ instance
             intersection seg s >>= \case
               SegmentSegmentPointIntersection p -> if pointUpon p seg then Just (Right s) else Nothing
               SegmentSegmentSegmentIntersection s' -> Just (Right s')
-     in if List.null intersections
-          then Nothing
-          else
-            Just (SegmentPolygonIntersection (justs onSegment (happenings intersections)))
+    guard (not (List.null intersections))
+    pure (SegmentPolygonIntersection (justs onSegment (happenings intersections)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1115,21 +1092,24 @@ instance
     Polygon x ->
     Segment 2 x ->
     Maybe (Intersect (Polygon x) (Segment 2 x))
-  intersection poly seg =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+  intersection poly seg = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
         intersections = List.sort (justs (intersection seg.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
-            | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | p == q ->
+                happenings (LineSegmentPointIntersection p : rest)
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg'
             : LineSegmentSegmentIntersection seg''
             : rest
@@ -1137,7 +1117,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg'.start seg''.end))
+                        (maybeToList (segment Toward seg'.start seg''.end))
                         <> rest
                     )
               | otherwise ->
@@ -1149,7 +1129,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg' : LineSegmentPointIntersection p : rest)
-              | Just seg'' <- segment p q
+              | Just seg'' <- segment Toward p q
               , pointUpon (midpoint seg'') poly ->
                   happenings
                     ( LineSegmentSegmentIntersection seg'
@@ -1177,10 +1157,8 @@ instance
             intersection seg s >>= \case
               SegmentSegmentPointIntersection p -> if pointUpon p seg then Just (Right s) else Nothing
               SegmentSegmentSegmentIntersection s' -> Just (Right s')
-     in if List.null intersections
-          then Nothing
-          else
-            Just (PolygonSegmentIntersection (justs onSegment (happenings intersections)))
+    guard (not (List.null intersections))
+    pure (PolygonSegmentIntersection (justs onSegment (happenings intersections)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1193,8 +1171,8 @@ instance
     Ray 2 x ->
     Polygon x ->
     Maybe (Intersect (Ray 2 x) (Polygon x))
-  intersection ray poly =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
+  intersection ray poly = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
         intersections = List.sort (justs (intersection ray.line) segs)
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
@@ -1202,12 +1180,14 @@ instance
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg
             : LineSegmentSegmentIntersection seg'
             : rest
@@ -1215,7 +1195,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg.start seg'.end))
+                        (maybeToList (segment Toward seg.start seg'.end))
                         <> rest
                     )
               | otherwise ->
@@ -1227,7 +1207,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest)
-              | Just seg' <- segment p q
+              | Just seg' <- segment Toward p q
               , pointUpon (midpoint seg') poly ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentSegmentIntersection seg' : rest)
@@ -1252,10 +1232,8 @@ instance
             intersection ray s >>= \case
               RaySegmentPointIntersection p -> if pointUpon p ray then Just (Right s) else Nothing
               RaySegmentSegmentIntersection s' -> Just (Right s')
-     in if List.null intersections
-          then Nothing
-          else
-            Just (RayPolygonIntersection (justs onRay (happenings intersections)))
+    guard (not (List.null intersections))
+    pure (RayPolygonIntersection (justs onRay (happenings intersections)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1268,21 +1246,23 @@ instance
     Polygon x ->
     Ray 2 x ->
     Maybe (Intersect (Polygon x) (Ray 2 x))
-  intersection poly ray =
-    let segs = justs (uncurry segment) (poly ^.. outerBoundaryEdges)
-        intersections = List.sort (justs (intersection ray.line) segs)
+  intersection poly ray = Flex.do
+    let segs = justs (uncurry (segment Toward)) (poly ^.. outerBoundaryEdges)
+        intersections = justs (intersection ray.line) segs
         happenings ::
           [Intersect (Line 2 x) (Segment 2 x)] -> [Either (Point 2 x) (Segment 2 x)]
         happenings = \case
           [] -> []
           LineSegmentPointIntersection p : LineSegmentPointIntersection q : rest
             | p == q -> happenings (LineSegmentPointIntersection p : rest)
-            | Just seg' <- segment p q
+            | Just seg' <- segment Toward p q
             , not (pointUpon (midpoint seg') poly) ->
                 Left p : happenings (LineSegmentPointIntersection q : rest)
             | otherwise ->
                 happenings
-                  ((morphism LineSegmentSegmentIntersection (maybeToList (segment p q))) <> rest)
+                  ( (morphism LineSegmentSegmentIntersection (maybeToList (segment Toward p q)))
+                      <> rest
+                  )
           LineSegmentSegmentIntersection seg
             : LineSegmentSegmentIntersection seg'
             : rest
@@ -1290,7 +1270,7 @@ instance
                   happenings
                     ( morphism
                         LineSegmentSegmentIntersection
-                        (maybeToList (segment seg.start seg'.end))
+                        (maybeToList (segment Toward seg.start seg'.end))
                         <> rest
                     )
               | otherwise ->
@@ -1302,7 +1282,7 @@ instance
               | p == q ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentPointIntersection p : rest)
-              | Just seg' <- segment p q
+              | Just seg' <- segment Toward p q
               , pointUpon (midpoint seg') poly ->
                   happenings
                     (LineSegmentSegmentIntersection seg : LineSegmentSegmentIntersection seg' : rest)
@@ -1322,18 +1302,17 @@ instance
           LineSegmentSegmentIntersection s : rest -> Right s : happenings rest
           LineSegmentPointIntersection p : rest -> Left p : happenings rest
         onRay = \case
-          Left p -> do
+          Left p -> Flex.do
             guard (pointUpon p ray)
             pure (Left p)
           Right s ->
             intersection ray s >>= \case
-              RaySegmentPointIntersection p -> do
+              RaySegmentPointIntersection p -> Flex.do
                 guard (pointUpon p ray)
                 pure (Right s)
               RaySegmentSegmentIntersection s' -> pure (Right s')
-     in do
-          guard (not (List.null intersections))
-          pure (PolygonRayIntersection (justs onRay (happenings intersections)))
+    guard (not (List.null intersections))
+    pure (PolygonRayIntersection (justs onRay (happenings intersections)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1344,9 +1323,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Hyperplane n x -> Maybe (Intersect (Point n x) (Hyperplane n x))
-  intersection p hy
-    | pointUpon p hy = Just (PointHyperplaneIntersection p)
-    | otherwise = Nothing
+  intersection p hy =
+    guard (pointUpon p hy) >> pure (PointHyperplaneIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -1357,9 +1335,8 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Hyperplane n x -> Point n x -> Maybe (Intersect (Hyperplane n x) (Point n x))
-  intersection hy p
-    | pointUpon p hy = Just (HyperplanePointIntersection p)
-    | otherwise = Nothing
+  intersection hy p =
+    guard (pointUpon p hy) >> pure (HyperplanePointIntersection p)
 
 instance
   ( KnownNat n
@@ -1379,17 +1356,17 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Line n x -> Hyperplane n x -> Maybe (Intersect (Line n x) (Hyperplane n x))
-  intersection line hy =
-    let dot = line.direction <•> hy.normal
-        Point p0 = pointOnHyperplane hy
-        Point l0 = line.through
-     in if dot == zero
-          then do
-            guard (pointUpon line.through hy)
-            pure (LineHyperplaneLineIntersection line)
-          else
-            let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
-             in Just (LineHyperplanePointIntersection (line.at d))
+  intersection line hy = Flex.do
+    let dot = line.v <•> hy.normal
+        p0 = pointOnHyperplane hy
+        l0 = line.through
+    if dot == zero
+      then Flex.do
+        guard (pointUpon line.through hy)
+        pure (LineHyperplaneLineIntersection line)
+      else
+        let ScalarV d = ((p0.v - l0.v) <•> hy.normal) / dot
+         in pure (LineHyperplanePointIntersection (line.at d))
 
 instance
   ( KnownNat n
@@ -1409,17 +1386,17 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Hyperplane n x -> Line n x -> Maybe (Intersect (Hyperplane n x) (Line n x))
-  intersection hy line =
-    let dot = line.direction <•> hy.normal
-        Point p0 = pointOnHyperplane hy
-        Point l0 = line.through
-     in if dot == zero
-          then do
-            guard (pointUpon line.through hy)
-            pure (HyperplaneLineLineIntersection line)
-          else
-            let ScalarV d = ((p0 - l0) <•> hy.normal) / dot
-             in Just (HyperplaneLinePointIntersection (line.at d))
+  intersection hy line = Flex.do
+    let dot = line.v <•> hy.normal
+        p0 = pointOnHyperplane hy
+        l0 = line.through
+    if dot == zero
+      then Flex.do
+        guard (pointUpon line.through hy)
+        pure (HyperplaneLineLineIntersection line)
+      else
+        let ScalarV d = ((p0.v - l0.v) <•> hy.normal) / dot
+         in Just (HyperplaneLinePointIntersection (line.at d))
 
 instance
   ( KnownNat n
@@ -1585,19 +1562,19 @@ instance
     Maybe (Intersect (Line n x) (HalfSpace n x))
   intersection line hs =
     intersection line hs.hyperplane >>= \case
-      LineHyperplanePointIntersection p -> case pointUpon @_ @n @x (p +. line.direction) hs of
+      LineHyperplanePointIntersection p -> case pointUpon @_ @n @x (p +. line.v) hs of
         Outside ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector p (negative line.direction))
+            (rayPointVector p (negative line.v))
         Boundary ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector (p +. line.direction) line.direction)
+            (rayPointVector (p +. line.v) line.v)
         Inside ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector p line.direction)
+            (rayPointVector p line.v)
       LineHyperplaneLineIntersection l ->
         Just (LineHalfSpaceLineIntersection l)
 
@@ -1623,19 +1600,19 @@ instance
     Maybe (Intersect (HalfSpace n x) (Line n x))
   intersection hs line =
     intersection hs.hyperplane line >>= \case
-      HyperplaneLinePointIntersection p -> case pointUpon @_ @n @x (p +. line.direction) hs of
+      HyperplaneLinePointIntersection p -> case pointUpon @_ @n @x (p +. line.v) hs of
         Outside ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector p (negative line.direction))
+            (rayPointVector p (negative line.v))
         Boundary ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector (p +. line.direction) line.direction)
+            (rayPointVector (p +. line.v) line.v)
         Inside ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector p line.direction)
+            (rayPointVector p line.v)
       HyperplaneLineLineIntersection l ->
         Just (HalfSpaceLineLineIntersection l)
 

@@ -98,10 +98,10 @@ planeEquation :: (Eq x, Ring x) => Plane 3 x -> V 4 x
 planeEquation plane =
   let line = plane.normal
    in V4
-        (line.direction ! 0)
-        (line.direction ! 1)
-        (line.direction ! 2)
-        ( line.direction ! 0 * plane.through.v ! 0
-            + line.direction ! 1 * plane.through.v ! 1
-            + line.direction ! 2 * plane.through.v ! 2
+        (line.v ! 0)
+        (line.v ! 1)
+        (line.v ! 2)
+        ( line.v ! 0 * plane.through.v ! 0
+            + line.v ! 1 * plane.through.v ! 1
+            + line.v ! 2 * plane.through.v ! 2
         )

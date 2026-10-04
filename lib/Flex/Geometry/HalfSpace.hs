@@ -1,26 +1,16 @@
 module Flex.Geometry.HalfSpace
-  ( Direction (Upward, Downward)
-  , HalfSpace (HalfSpace, direction, hyperplane)
+  ( HalfSpace (HalfSpace, direction, hyperplane)
   , otherHalfSpace
   , _direction
   , _hyperplane
   ) where
 
 import Flex.Geometry.Hyperplane
+import Flex.Geometry.Line
 import Flex.Math
 import Flex.Math.Optics
 
 import Text.Show (Show)
-
-data Direction
-  = Upward
-  | Downward
-  deriving (Eq, Ord, Show)
-
-otherDirection :: Direction -> Direction
-otherDirection = \case
-  Upward -> Downward
-  Downward -> Upward
 
 data HalfSpace n x = HalfSpace
   { direction :: Direction
@@ -29,13 +19,18 @@ data HalfSpace n x = HalfSpace
   deriving (Eq, Ord, Show)
 
 otherHalfSpace :: HalfSpace n x -> HalfSpace n x
-otherHalfSpace (HalfSpace dir hy) = HalfSpace (otherDirection dir) hy
+otherHalfSpace (HalfSpace dir hy) = HalfSpace (away dir) hy
 
-_direction :: Lens' (HalfSpace n x) Direction
-_direction = lens (.direction) (\hs dir -> hs{direction = dir})
+_direction :: forall n x. Lens' (HalfSpace n x) Direction
+_direction = lens
+  (.direction)
+  \hs dir -> hs{Flex.Geometry.HalfSpace.direction = dir}
 
 _hyperplane :: Lens' (HalfSpace n x) (Hyperplane n x)
-_hyperplane = lens (.hyperplane) (\hs hy -> hs{hyperplane = hy})
+_hyperplane =
+  lens
+    (.hyperplane)
+    \hs hy -> hs{hyperplane = hy}
 
 instance Morphisms (->) (->) (HalfSpace n) where
   morphism :: (x -> y) -> HalfSpace n x -> HalfSpace n y

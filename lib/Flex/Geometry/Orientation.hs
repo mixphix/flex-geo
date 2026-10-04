@@ -1,4 +1,11 @@
-module Flex.Geometry.Orientation where
+module Flex.Geometry.Orientation (
+  Orientation (..)
+  , orientation
+  , colinear
+  , aroundWith
+  , around
+  , sortAround
+) where
 
 import Flex.Geometry.Point
 import Flex.Math
@@ -25,18 +32,18 @@ orientation (Point p) (Point q) (Point r) = case compare (u.x * v.y) (u.y * v.x)
   u = Point (q - p)
   v = Point (r - p)
 
-isColinear ::
+colinear ::
   (Eq x, Subtraction x x x, Multiplication x x x) =>
   Point 2 x -> Point 2 x -> Point 2 x -> Bool
-isColinear (Point p) (Point q) (Point r) = (u.x * v.y) == (u.y * v.x)
+colinear (Point p) (Point q) (Point r) = (u.x * v.y) == (u.y * v.x)
  where
   u = Point (q - p)
   v = Point (r - p)
 
-compareAroundWith ::
+aroundWith ::
   (Ord x, AdditiveGroup x, Multiplication x x x) =>
   V 2 x -> Point 2 x -> Point 2 x -> Point 2 x -> Ordering
-compareAroundWith z c q r = case (orientation c a q, orientation c a r) of
+aroundWith z c q r = case (orientation c a q, orientation c a r) of
   (Counterclockwise, Counterclockwise) -> cmp
   (Counterclockwise, Clockwise) -> GT
   (Counterclockwise, Colinear) -> GT
@@ -67,11 +74,16 @@ compareAroundWith z c q r = case (orientation c a q, orientation c a r) of
     Colinear -> EQ
     Clockwise -> GT
 
+around ::
+  (Ord x, AdditiveGroup x, Multiplicative x) =>
+  Point 2 x -> Point 2 x -> Point 2 x -> Ordering
+around = aroundWith (V2 one zero)
+
 sortAround ::
   (Ord x, Ring x, Conjugate x) =>
   Point 2 x -> [Point 2 x] -> [Point 2 x]
 sortAround centre =
   List.sortBy
-    ( compareAroundWith (V2 one zero) centre
+    ( aroundWith (V2 one zero) centre
         <> comparing (quadrature centre.v . (.v))
     )
