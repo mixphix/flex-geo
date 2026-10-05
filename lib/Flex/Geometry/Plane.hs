@@ -6,7 +6,7 @@
 module Flex.Geometry.Plane
   ( Plane (through, direction0, direction1)
   , planePoints
-  , planePointVectors
+  , planePointVV
   , planeAt
   , planeNormal
   , planeEquation
@@ -18,7 +18,6 @@ import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.LieBracket
 
-import Data.Function
 import Data.Functor qualified as Data
 import Data.Kind (Type)
 import Data.List qualified as List
@@ -44,18 +43,17 @@ planePoints ::
   forall n x.
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> Point n x -> Point n x -> Maybe (Plane n x)
-planePoints (Point p) (Point q) (Point r) =
-  planePointVectors (Point p) (q - p) (r - p)
+planePoints p q r = planePointVV p (q -. p) (r -. p)
 
-planePointVectors ::
+planePointVV ::
   forall n x.
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> V n x -> V n x -> Maybe (Plane n x)
-planePointVectors through direction0 direction1 = do
+planePointVV through direction0 direction1 = do
   guard do
     zero
       `List.notElem` morphism
-        (morphism (absolute @x @x) :: V n x -> V n x)
+        (morphism @_ @_ @(->) @(->) (absolute @x @x))
         (orthogonalize [direction0, direction1])
   pure Plane{..}
 
@@ -76,19 +74,20 @@ instance
 
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line0" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
-  getField plane =
-    fromMaybe (error "Plane.line0: zero") $
-      linePointVector plane.through plane.direction0
+  getField plane = case linePointV plane.through plane.direction0 of
+    Nothing -> error "Plane.line0: zero"
+    Just line0 -> line0
 
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line1" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
-  getField plane =
-    fromMaybe (error "Plane.line1: zero") $
-      linePointVector plane.through plane.direction1
+  getField plane = case linePointV plane.through plane.direction1 of
+    Nothing -> error "Plane.line1: zero"
+    Just line1 -> line1
 
 planeNormal :: (Eq x, Ring x) => Plane 3 x -> Line 3 x
-planeNormal plane = fromMaybe (error "Plane.planeNormal: zero") do
-  linePointVector plane.through (plane.direction0 >< plane.direction1)
+planeNormal plane = case linePointV plane.through (plane.direction0 >< plane.direction1) of
+  Nothing -> error "Plane.planeNormal: zero"
+  Just line -> line
 
 instance (Eq x, Ring x) => HasField "normal" (Plane 3 x) (Line 3 x) where
   getField :: (Eq x, Ring x) => Plane 3 x -> Line 3 x

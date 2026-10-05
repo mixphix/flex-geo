@@ -8,10 +8,10 @@ module Flex.Geometry.Line
   , largestInDirection
   , Line (through, v)
   , linePoints
-  , linePointVector
+  , linePointV
   , lineAt
   , Ray (line)
-  , rayPointVector
+  , rayPointV
   , rayAt
   , Segment (direction, interval)
   , data Segment
@@ -98,10 +98,10 @@ linePoints ::
   Point n x -> Point n x -> Maybe (Line n x)
 linePoints a b = guard (a /= b) >> pure (Line a (b -. a))
 
-linePointVector ::
+linePointV ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> V n x -> Maybe (Line n x)
-linePointVector p v = guard (v /= zero) >> pure (Line p v)
+linePointV p v = guard (v /= zero) >> pure (Line p v)
 
 lineAt ::
   (Addition x x x, Multiplication x x x) =>
@@ -123,10 +123,10 @@ instance Morphisms (->) (->) (Ray n) where
   morphism :: (x -> y) -> Ray n x -> Ray n y
   morphism = Data.fmap
 
-rayPointVector ::
+rayPointV ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> V n x -> Maybe (Ray n x)
-rayPointVector p v = morphism Ray (linePointVector p v)
+rayPointV p v = morphism Ray (linePointV p v)
 
 rayAt ::
   (Absolute x x, Addition x x x, Multiplication x x x) =>

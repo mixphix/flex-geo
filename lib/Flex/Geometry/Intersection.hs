@@ -242,24 +242,29 @@ instance
             r <- unrows @2 @2 [rs List.!! i, rs List.!! j]
             guard (determinant r /= zero)
             let s =
-                  negative
-                    ( V2
-                        (line0.through.v ! from i - line1.through.v ! from i)
-                        (line0.through.v ! from j - line1.through.v ! from j)
-                    )
-                x = system r s
-            pure (LineLinePointIntersection (lineAt line0 (x ! 0)))
+                  V2
+                    (line1.through.v ! from i - line0.through.v ! from i)
+                    (line1.through.v ! from j - line0.through.v ! from j)
+                x =
+                  if zero == r.unM ! zero ! zero
+                    then
+                      maybe
+                        (negative s)
+                        (`system` negative s)
+                        (unrows @2 @2 [rs List.!! j, rs List.!! i])
+                    else system r s
+            pure (LineLinePointIntersection (line0.at (x ! 0)))
 
 lineYX :: (Eq x, Field x, Conjugate x, Signed x) => Line 2 x -> x -> Maybe x
 lineYX line y =
-  (intersection line =<< linePointVector (Point (V2 zero y)) (V2 one zero))
+  (intersection line =<< linePointV (Point (V2 zero y)) (V2 one zero))
     >>= \case
       LineLinePointIntersection p -> pure p.x
       LineLineLineIntersection _ -> nil
 
 lineXY :: (Eq x, Field x, Conjugate x, Signed x) => Line 2 x -> x -> Maybe x
 lineXY line x =
-  (intersection line =<< linePointVector (Point (V2 x zero)) (V2 zero one))
+  (intersection line =<< linePointV (Point (V2 x zero)) (V2 zero one))
     >>= \case
       LineLinePointIntersection p -> pure p.y
       LineLineLineIntersection _ -> nil
@@ -371,16 +376,17 @@ instance
                     else RayRaySegmentIntersection (Segment o i)
         | pointUpon line.through ray0 -> Flex.do
             _ <- toward line.v ray1.line.v
-            ray <- rayPointVector ray1.line.through ray0.line.v
+            ray <- rayPointV ray1.line.through ray0.line.v
             pure (RayRayRayIntersection ray)
         | pointUpon line.through ray1 -> Flex.do
             _ <- toward line.v ray1.line.v
-            ray <- rayPointVector ray0.line.through line.v
+            ray <- rayPointV ray0.line.through line.v
             pure (RayRayRayIntersection ray)
-        | otherwise -> Nothing
-      LineLinePointIntersection p
-        | pointUpon p ray0 && pointUpon p ray1 -> Just (RayRayPointIntersection p)
-        | otherwise -> Nothing
+        | otherwise -> nil
+      LineLinePointIntersection p -> Flex.do
+        guard (pointUpon p ray0)
+        guard (pointUpon p ray1)
+        pure (RayRayPointIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -495,12 +501,12 @@ instance
     guard (discrim >= zero)
     pure
       if discrim == zero
-        then LineSphereTangentIntersection (lineAt line (h / a))
+        then LineSphereTangentIntersection (line.at (h / a))
         else
           let sd = 2 √ discrim
               rt1 = (h - sd) / a
               rt2 = (h + sd) / a
-           in LineSphereTwoPointIntersection (lineAt line rt1) (lineAt line rt2)
+           in LineSphereTwoPointIntersection (line.at rt1) (line.at rt2)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -520,12 +526,12 @@ instance
         discrim = join (*) h - a * c
     guard (discrim >= zero)
     if discrim == zero
-      then Just (SphereLineTangentIntersection (lineAt line (h / a)))
+      then Just (SphereLineTangentIntersection (line.at (h / a)))
       else pure Flex.do
         let sd = 2 √ discrim
             rt1 = (h - sd) / a
             rt2 = (h + sd) / a
-        SphereLineTwoPointIntersection (lineAt line rt1) (lineAt line rt2)
+        SphereLineTwoPointIntersection (line.at rt1) (line.at rt2)
 
 instance
   (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
@@ -739,7 +745,7 @@ instance
                       do line.through.v ! from i - plane.through.v ! from i
                       do line.through.v ! from j - plane.through.v ! from j
                       do line.through.v ! from k - plane.through.v ! from k
-              pure (LinePlanePointIntersection (lineAt line (x ! 0)))
+              pure (LinePlanePointIntersection (line.at (x ! 0)))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -783,11 +789,11 @@ instance
       | quadrance tt == zero && dm /= plane1.direction0 ->
           morphism
             PlanePlaneLineIntersection
-            (linePointVector plane0.through plane0.direction0)
+            (linePointV plane0.through plane0.direction0)
       | quadrance tt == zero && dn /= plane1.direction1 ->
           morphism
             PlanePlaneLineIntersection
-            (linePointVector plane0.through plane1.direction1)
+            (linePointV plane0.through plane1.direction1)
       | tt == tt' && dm == plane1.direction0 && dn == plane1.direction1 ->
           pure (PlanePlanePlaneIntersection plane0)
       | dm == plane1.direction0 && dn == plane1.direction1 -> nil
@@ -804,9 +810,9 @@ instance
           case List.filter
             ((zero /=) . quadrance . snd)
             (List.zip [0 ..] xs) of
-            [] -> Nothing
-            [_] -> Just (PlanePlanePlaneIntersection plane0)
-            [_, _] -> Just (PlanePlanePlaneIntersection plane0)
+            [] -> nil
+            [_] -> pure (PlanePlanePlaneIntersection plane0)
+            [_, _] -> pure (PlanePlanePlaneIntersection plane0)
             [(i, _), (j, _), (k, _)] -> Flex.do
               let a03 = Point Flex.do
                     V3
@@ -842,8 +848,8 @@ instance
                   n1 = bd0 >< bd1
                   dir = n0 >< n1
                   dir' = vn @n \n -> if n `List.elem` morphism from [i, j, k] then dir ! n else one
-              a <- planePointVectors a03 ad0 ad1
-              b <- planePointVectors b03 bd0 bd1
+              a <- planePointVV a03 ad0 ad1
+              b <- planePointVV b03 bd0 bd1
               let d0 = planeEquation a ! 3
                   d1 = planeEquation b ! 3
                   p :: V 3 x =
@@ -853,20 +859,17 @@ instance
                     )
                       /. (quadrance n0 * quadrance n1 - join (*) (n0 <•> n1))
                   p' = vn @n \n -> if n `List.elem` morphism from [i, j, k] then p ! n else zero
-              morphism PlanePlaneLineIntersection (linePointVector (Point p') dir')
+              morphism PlanePlaneLineIntersection (linePointV (Point p') dir')
             (i, _) : (j, _) : (k, _) : (l, _) : _ -> Flex.do
               r <- unrows @4 @4 [rs List.!! i, rs List.!! j, rs List.!! k, rs List.!! l]
               guard (determinant r /= zero)
-              let x =
-                    system
-                      r
-                      ( V4
-                          ((a0 - b0) ! from i)
-                          ((a0 - b0) ! from j)
-                          ((a0 - b0) ! from k)
-                          ((a0 - b0) ! from l)
-                      )
-              pure (PlanePlanePointIntersection (planeAt plane0 (x ! 0) (x ! 1)))
+              let x = system r Flex.do
+                    V4
+                      ((a0 - b0) ! from i)
+                      ((a0 - b0) ! from j)
+                      ((a0 - b0) ! from k)
+                      ((a0 - b0) ! from l)
+              pure (PlanePlanePointIntersection (plane0.at (x ! 0) (x ! 1)))
 
 instance
   (Ord x, Field x, Conjugate x, Signed x, Absolute x x) =>
@@ -875,10 +878,8 @@ instance
   pointUpon :: Point 2 x -> Polygon x -> Bool
   pointUpon p poly =
     let segs = morphism (uncurry Segment) (poly ^.. outerBoundaryEdges)
-        Just ray = Flex.do
-          rayPointVector
-            p
-            if p == centroid poly then V2 one zero else p -. centroid poly
+        Just ray =
+          rayPointV p if p == centroid poly then V2 one zero else p -. centroid poly
         intersections = Set.fromList (justs (intersection ray) segs)
      in any (isJust . pointUpon p) segs || odd (Set.size intersections)
 
@@ -1634,15 +1635,15 @@ instance
         Outside ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector p (negative line.v))
+            (rayPointV p (negative line.v))
         Boundary ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector (p +. line.v) line.v)
+            (rayPointV (p +. line.v) line.v)
         Inside ->
           morphism
             LineHalfSpaceRayIntersection
-            (rayPointVector p line.v)
+            (rayPointV p line.v)
       LineHyperplaneLineIntersection l ->
         pure (LineHalfSpaceLineIntersection l)
 
@@ -1672,15 +1673,15 @@ instance
         Outside ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector p (negative line.v))
+            (rayPointV p (negative line.v))
         Boundary ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector (p +. line.v) line.v)
+            (rayPointV (p +. line.v) line.v)
         Inside ->
           morphism
             HalfSpaceLineRayIntersection
-            (rayPointVector p line.v)
+            (rayPointV p line.v)
       HyperplaneLineLineIntersection l ->
         pure (HalfSpaceLineLineIntersection l)
 

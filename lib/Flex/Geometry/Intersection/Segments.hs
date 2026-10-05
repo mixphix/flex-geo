@@ -31,7 +31,6 @@ import Data.Ord
 import Data.Semigroup (First (..))
 import Data.Set (Set)
 import Data.Set qualified as Set
-import Debug.Trace qualified as Debug
 import Flex.Math.Category qualified as Flex
 import GHC.Err (error)
 import GHC.Records (HasField (..))
@@ -225,7 +224,7 @@ splitOn (OrdArrow x_y) y xs =
    in (l, m, r)
 
 sweep ::
-  (Ord x, Field x, Conjugate x, Signed x, Show x) =>
+  (Ord x, Field x, Conjugate x, Signed x) =>
   Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
 sweep queue structure = case Set.minView queue of
   Nothing -> nil
@@ -260,7 +259,7 @@ toStructure p segs =
           [ q.y
           | s <- segs
           , q <- [s.start, s.end]
-          , q.y < p.y
+          , q.y <= p.y
           ]
       xs = List.sortBy (comparing (\seg -> seg.line.yx _Y)) xs'
    in mergeSorted hs xs
@@ -282,7 +281,7 @@ app x_y_mz mx my = Flex.do
 
 handle ::
   forall x.
-  (Ord x, Field x, Conjugate x, Signed x, Show x) =>
+  (Ord x, Field x, Conjugate x, Signed x) =>
   Event x -> Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
 handle event queue structure =
   let p = event.point
@@ -294,7 +293,7 @@ handle event queue structure =
       (ends, contains') = List.partition ((p ==) . (.end)) contains''
       contains = filter ((p /=) . (.start)) contains'
       new = toStructure p (starts <> contains')
-      xp = case  Set.toList (Set.fromList (starts <> contains <> ends)) of
+      xp = case Set.toList (Set.fromList (starts <> contains <> ends)) of
         [s0, s1] -> crosspoint s0 s1
         xs@(_ : _ : _) -> pure (crosspointAll p xs)
         _ -> nil
@@ -311,23 +310,7 @@ handle event queue structure =
                 ]
       queue' = foldr Set.insert queue events
       structure' = mergeSorted (mergeSorted before new) after
-      traceString =
-        List.unlines
-          [ "event: " <> show event
-          , "queue: " <> show queue
-          , "structure: " <> show structure
-          , "new: " <> show new
-          , "before: " <> show before
-          , "starts: " <> show starts
-          , "contains: " <> show contains
-          , "ends: " <> show ends
-          , "after: " <> show after
-          , "xp: " <> show xp
-          , "msegL: " <> show msegL
-          , "msegR: " <> show msegR
-          , "events: " <> show events
-          ]
-   in Debug.trace traceString do maybe id (:) xp (sweep queue' structure')
+   in maybe id (:) xp (sweep queue' structure')
 
 mergeCrosspoints ::
   (Ord x, Field x, Conjugate x, Signed x) =>
@@ -337,7 +320,7 @@ mergeCrosspoints =
     Map.singleton xp.point xp.atCross
 
 intersections ::
-  (Foldable f, Field x, Conjugate x, Signed x, Show x) =>
+  (Foldable f, Field x, Conjugate x, Signed x) =>
   f (Segment 2 x) -> Map (Point 2 x) (AtCross x)
 intersections segs =
   let events = Set.fromList (groupStarts (List.sort (foldWith initialize segs)))
