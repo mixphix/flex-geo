@@ -38,12 +38,14 @@ data Plane n x
 instance Morphisms (->) (->) (Plane n) where
   morphism :: (x -> y) -> Plane n x -> Plane n y
   morphism = Data.fmap
+  {-# INLINE morphism #-}
 
 planePoints ::
   forall n x.
   (KnownNat n, Eq x, Absolute x x, Field x, Conjugate x) =>
   Point n x -> Point n x -> Point n x -> Maybe (Plane n x)
 planePoints p q r = planePointVV p (q -. p) (r -. p)
+{-# INLINE planePoints #-}
 
 planePointVV ::
   forall n x.
@@ -56,6 +58,7 @@ planePointVV through direction0 direction1 = do
         (morphism @_ @_ @(->) @(->) (absolute @x @x))
         (orthogonalize [direction0, direction1])
   pure Plane{..}
+{-# INLINE planePointVV #-}
 
 planeAt ::
   (Addition x x x, Multiplication x x x) =>
@@ -64,6 +67,7 @@ planeAt plane lambda mu =
   plane.through
     + Point (lambda *. plane.direction0)
     + Point (mu *. plane.direction1)
+{-# INLINE planeAt #-}
 
 instance
   (Addition x x x, Multiplication x x x) =>
@@ -71,27 +75,32 @@ instance
   where
   getField :: Plane n x -> x -> x -> Point n x
   getField = planeAt
+  {-# INLINE getField #-}
 
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line0" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
   getField plane = case linePointV plane.through plane.direction0 of
     Nothing -> error "Plane.line0: zero"
     Just line0 -> line0
+  {-# INLINE getField #-}
 
 instance (KnownNat n, Eq x, AdditiveGroup x) => HasField "line1" (Plane n x) (Line n x) where
   getField :: Plane n x -> Line n x
   getField plane = case linePointV plane.through plane.direction1 of
     Nothing -> error "Plane.line1: zero"
     Just line1 -> line1
+  {-# INLINE getField #-}
 
 planeNormal :: (Eq x, Ring x) => Plane 3 x -> Line 3 x
 planeNormal plane = case linePointV plane.through (plane.direction0 >< plane.direction1) of
   Nothing -> error "Plane.planeNormal: zero"
   Just line -> line
+{-# INLINE planeNormal #-}
 
 instance (Eq x, Ring x) => HasField "normal" (Plane 3 x) (Line 3 x) where
   getField :: (Eq x, Ring x) => Plane 3 x -> Line 3 x
   getField = planeNormal
+  {-# INLINE getField #-}
 
 planeEquation :: (Eq x, Ring x) => Plane 3 x -> V 4 x
 planeEquation plane =
@@ -104,3 +113,4 @@ planeEquation plane =
             + line.v ! 1 * plane.through.v ! 1
             + line.v ! 2 * plane.through.v ! 2
         )
+{-# INLINE planeEquation #-}
