@@ -10,7 +10,6 @@ module Flex.Geometry.Line
   , linePoints
   , linePointVector
   , lineAt
-  , parallel
   , Ray (line)
   , rayPointVector
   , rayAt
@@ -62,17 +61,15 @@ toward that me = do
   if
     | dsq == zero -> nil
     | dsq == dot * dot -> case sign dot of
-        Positive -> pure Away
+        Positive -> pure Toward
         Unsigned -> nil
-        Negative -> pure Toward
+        Negative -> pure Away
     | otherwise -> nil
 {-# INLINE toward #-}
 
 dependent ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) => V n x -> V n x -> Bool
-dependent u v =
-  quadrance u * quadrance v == zero
-    || isJust (toward u v <|> toward u (negative v))
+dependent u v = quadrance u * quadrance v == zero || isJust (toward u v)
 {-# INLINE dependent #-}
 
 largestInDirection ::
@@ -99,16 +96,12 @@ instance Morphisms (->) (->) (Line n) where
 linePoints ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> Point n x -> Maybe (Line n x)
-linePoints thru@(Point a) (Point b) = do
-  guard (a /= b)
-  pure (Line thru (b - a))
+linePoints a b = guard (a /= b) >> pure (Line a (b -. a))
 
 linePointVector ::
   (KnownNat n, Eq x, AdditiveGroup x) =>
   Point n x -> V n x -> Maybe (Line n x)
-linePointVector p v = do
-  guard (v /= zero)
-  pure (Line p v)
+linePointVector p v = guard (v /= zero) >> pure (Line p v)
 
 lineAt ::
   (Addition x x x, Multiplication x x x) =>
@@ -121,11 +114,6 @@ instance
   where
   getField :: Line n x -> x -> Point n x
   getField = lineAt
-
-parallel ::
-  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
-  Line n x -> Line n x -> Bool
-parallel line0 line1 = dependent line0.v line1.v
 
 type Ray :: Natural -> Type -> Type
 newtype Ray n x = Ray {line :: Line n x}
@@ -212,20 +200,13 @@ instance
   getField s = Ray s.line
 
 start :: (KnownNat n, Ord x) => Segment n x -> Point n x
-start (MkSegment dir (l :--: u)) = case dir of
-  Toward -> l
-  Away -> u
-start _ = error "infinite start/end in start"
+start (Segment s _) = s
 
 midpoint :: (KnownNat n, Ord x, Field x) => Segment n x -> Point n x
-midpoint (MkSegment _ (x :--: y)) = lerp (one / (one + one)) x y
-midpoint _ = error "infinite start/end in midpoint"
+midpoint (Segment s e) = lerp (one / (one + one)) s e
 
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
-end (MkSegment dir (l :--: u)) = case dir of
-  Toward -> u
-  Away -> l
-end _ = error "infinite start/end in end"
+end (Segment _ e) = e
 
 endpoints :: (KnownNat n, Ord x) => Segment n x -> [Point n x]
 endpoints (MkSegment dir (l :--: u)) = case dir of
@@ -242,13 +223,10 @@ instance (KnownNat n, Ord x) => Ord (Segment n x) where
 segmentAt ::
   (KnownNat n, Ord x, AdditiveGroup x, Multiplicative x) =>
   Segment n x -> x -> Maybe (Point n x)
-segmentAt (MkSegment dir (s :--: e)) x = do
+segmentAt (Segment s e) x = do
   guard (Meridian x `within` (zero :||: one))
-  line <- case dir of
-    Toward -> linePoints s e
-    Away -> linePoints e s
+  line <- linePoints s e
   pure (line.at x)
-segmentAt _ _ = nil
 
 rightward :: Segment n x -> Segment n x
 rightward = _direction .~ Toward

@@ -225,7 +225,7 @@ instance
   intersection ::
     Line n x -> Line n x -> Maybe (Intersect (Line n x) (Line n x))
   intersection line0 line1
-    | parallel line0 line1 = Flex.do
+    | dependent line0.v line1.v = Flex.do
         guard (pointUpon line0.through line1)
         guard (pointUpon line1.through line0)
         pure (LineLineLineIntersection line0)
