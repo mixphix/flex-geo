@@ -1,3 +1,5 @@
+{-# LANGUAGE ViewPatterns #-}
+
 module Flex.Geometry.Line
   ( Direction (Away, Toward)
   , away
@@ -13,6 +15,7 @@ module Flex.Geometry.Line
   , rayPointVector
   , rayAt
   , Segment (direction, interval)
+  , data Segment
   , segment
   , start
   , midpoint
@@ -37,7 +40,7 @@ import Data.Maybe
 import Data.Type.Ord (type (>))
 import GHC.Err (error)
 import GHC.Records
-import Text.Show (Show)
+import Text.Show (Show (showsPrec), ShowS, showParen, showString)
 
 data Direction
   = Away
@@ -150,25 +153,47 @@ instance
   getField = rayAt
 
 type Segment :: Natural -> Type -> Type
-data Segment n x = Segment
+data Segment n x = MkSegment
   { direction :: Direction
   , interval :: Interval (Point n x)
   }
-  deriving (Eq, Show)
+  deriving (Eq)
+
+pattern Segment ::
+  (KnownNat n, Ord x) => Point n x -> Point n x -> Segment n x
+pattern Segment p q <- (endpoints -> [p, q])
+ where
+  Segment p q = case segment Toward p q of
+    Nothing -> error "Flex.Geometry.Line.Segment: same point"
+    Just seg -> seg
+
+{-# COMPLETE Segment #-}
+
+instance (KnownNat n, Ord x, Show x) => Show (Segment n x) where
+  showsPrec :: Int -> Segment n x -> ShowS
+  showsPrec prec (Segment p q) =
+    showParen
+      (prec > 10)
+      ( showString "Segment "
+          . showsPrec 11 p
+          . showString " "
+          . showsPrec 11 q
+      )
 
 _direction :: Lens' (Segment n x) Direction
-_direction = lens (.direction) \(Segment _ i) direction -> Segment direction i
+_direction = lens (.direction) \(MkSegment _ i) direction -> MkSegment direction i
 
 instance (KnownNat n) => Morphisms (~>) (->) (Segment n) where
   morphism :: (x ~> y) -> Segment n x -> Segment n y
-  morphism (OrdArrow x_y) (Segment dir i) = Segment dir (morphism (OrdArrow (morphism x_y)) i)
+  morphism (OrdArrow x_y) (MkSegment dir i) = MkSegment dir (morphism (OrdArrow (morphism x_y)) i)
 
 segment ::
   (KnownNat n, Ord x) =>
   Direction -> Point n x -> Point n x -> Maybe (Segment n x)
-segment dir p q
-  | p /= q = pure (Segment dir (p :||: q))
-  | otherwise = Nothing
+segment dir p q = case compare p q of
+  EQ -> nil
+  LT -> pure (MkSegment dir (p :||: q))
+  GT -> pure (MkSegment (away dir) (q :||: p))
 
 instance
   (KnownNat n, Ord x, AdditiveGroup x) =>
@@ -187,37 +212,37 @@ instance
   getField s = Ray s.line
 
 start :: (KnownNat n, Ord x) => Segment n x -> Point n x
-start (Segment dir (l :--: u)) = case dir of
+start (MkSegment dir (l :--: u)) = case dir of
   Toward -> l
   Away -> u
 start _ = error "infinite start/end in start"
 
 midpoint :: (KnownNat n, Ord x, Field x) => Segment n x -> Point n x
-midpoint (Segment _ (x :--: y)) = lerp (one / (one + one)) x y
+midpoint (MkSegment _ (x :--: y)) = lerp (one / (one + one)) x y
 midpoint _ = error "infinite start/end in midpoint"
 
 end :: (KnownNat n, Ord x) => Segment n x -> Point n x
-end (Segment dir (l :--: u)) = case dir of
+end (MkSegment dir (l :--: u)) = case dir of
   Toward -> u
   Away -> l
 end _ = error "infinite start/end in end"
 
 endpoints :: (KnownNat n, Ord x) => Segment n x -> [Point n x]
-endpoints (Segment dir (l :--: u)) = case dir of
+endpoints (MkSegment dir (l :--: u)) = case dir of
   Toward -> [l, u]
   Away -> [u, l]
 endpoints _ = error "infinite start/end in endpoints"
 
 instance (KnownNat n, Ord x) => Ord (Segment n x) where
   compare :: Segment n x -> Segment n x -> Ordering
-  compare (Segment d0 (p0 :--: q0)) (Segment d1 (p1 :--: q1)) =
+  compare (MkSegment d0 (p0 :--: q0)) (MkSegment d1 (p1 :--: q1)) =
     compare p0 p1 <> compare q0 q1 <> compare d1 d0
   compare _ _ = error "infinite start/end in compare"
 
 segmentAt ::
   (KnownNat n, Ord x, AdditiveGroup x, Multiplicative x) =>
   Segment n x -> x -> Maybe (Point n x)
-segmentAt (Segment dir (s :--: e)) x = do
+segmentAt (MkSegment dir (s :--: e)) x = do
   guard (Meridian x `within` (zero :||: one))
   line <- case dir of
     Toward -> linePoints s e
@@ -231,9 +256,8 @@ rightward = _direction .~ Toward
 upward :: (KnownNat n, n > 1, Ord x) => Segment n x -> Segment n x
 upward seg = case seg.interval of
   l :--: u -> case compare l.y u.y of
-    LT -> seg
-    EQ -> rightward seg
     GT -> (_direction .~ Away) seg
+    _ -> rightward seg
   _ -> error "infinite start/end in upward"
 
 instance (KnownNat n, Ord x) => HasField "start" (Segment n x) (Point n x) where
@@ -244,12 +268,12 @@ instance (KnownNat n, Ord x) => HasField "end" (Segment n x) (Point n x) where
   getField = end
 instance (KnownNat n, Ord x) => HasField "least" (Segment n x) (Point n x) where
   getField :: Segment n x -> Point n x
-  getField (Segment _ i) = case i of
+  getField seg = case seg.interval of
     l :--: _ -> l
     _ -> error "infinite start/end in least"
 instance (KnownNat n, Ord x) => HasField "greatest" (Segment n x) (Point n x) where
   getField :: Segment n x -> Point n x
-  getField (Segment _ i) = case i of
+  getField seg = case seg.interval of
     _ :--: u -> u
     _ -> error "infinite start/end in greatest"
 instance
