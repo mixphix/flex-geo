@@ -1,4 +1,5 @@
 {-# LANGUAGE DefaultSignatures #-}
+{-# OPTIONS_GHC -fplugin GHC.TypeLits.KnownNat.Solver #-}
 
 module Flex.Geometry.Polygon
   ( Polygon
@@ -29,12 +30,12 @@ import Data.List1 qualified as List1
 import Data.Maybe
 import Data.Proxy (Proxy (..))
 import Data.Type.Equality (type (~))
-import Data.Type.Ord (OrderingI (..))
+import Data.Type.Ord
 import GHC.Err (error, undefined)
-import GHC.TypeNats (SNat, cmpNat, withSomeSNat, data SNat)
+import GHC.TypeNats
 import Text.Show (Show)
 
-data Polygon x = forall n. (KnownNat n) => Polygon (V n (Point 2 x))
+data Polygon x = forall n. (KnownNat n, 2 < n) => Polygon (V n (Point 2 x))
 deriving instance (Show x) => Show (Polygon x)
 
 fromList :: List1 (Point 2 x) -> Maybe (Polygon x)
@@ -51,6 +52,19 @@ polygon =
         Nothing -> error "Flex.Geometry.Polygon.polygon: wrong length"
         Just v -> Polygon v
     )
+
+instance (Ord x) => Eq (Polygon x) where
+  (==) :: Polygon x -> Polygon x -> Bool
+  Polygon (m :: V m (Point 2 x)) == Polygon (n :: V n (Point 2 x)) =
+    case cmpNat (Proxy @m) (Proxy @n) of
+      EQI -> case cmpNat (Proxy @((n - 1) + 1)) (Proxy @n) of
+        EQI -> case cmpNat (Proxy @1) (Proxy @n) of
+          LTI -> case cmpNat (Proxy @(1 + (n - 1))) (Proxy @n) of
+            EQI -> Matrix.shifted @(m - 1) m n || Matrix.shifted @(m - 1) m (Matrix.reverse n)
+            _ -> False
+          _ -> False
+        _ -> False
+      _ -> False
 
 instance Morphisms (->) (->) Polygon where
   morphism :: (x -> y) -> Polygon x -> Polygon y
@@ -245,8 +259,15 @@ centroid poly =
 
 convex ::
   (Ord x, Subtraction x x x, Multiplication x x x) => Polygon x -> Bool
-convex = allOf outerBoundaryWithNeighbours \(v, (u, w)) ->
-  orientation u v w == Counterclockwise
+convex poly =
+  allOf
+    outerBoundaryWithNeighbours
+    (\(v, (u, w)) -> orientation u v w /= Clockwise)
+    poly
+    || allOf
+      outerBoundaryWithNeighbours
+      (\(v, (u, w)) -> orientation u v w /= Counterclockwise)
+      poly
 
 convexHull ::
   forall x.

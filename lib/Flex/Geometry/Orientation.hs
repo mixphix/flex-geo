@@ -1,17 +1,19 @@
-module Flex.Geometry.Orientation (
-  Orientation (..)
+module Flex.Geometry.Orientation
+  ( Orientation (..)
   , orientation
   , colinear
   , aroundWith
   , around
+  , sortAroundOn
   , sortAround
-) where
+  ) where
 
 import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.Module
 
 import Data.Bool
+import Data.Function (on)
 import Data.List qualified as List
 import Text.Show (Show)
 
@@ -79,11 +81,16 @@ around ::
   Point 2 x -> Point 2 x -> Point 2 x -> Ordering
 around = aroundWith (V2 one zero)
 
+sortAroundOn ::
+  (Ord x, Ring x, Conjugate x) =>
+  Point 2 x -> (y -> Point 2 x) -> [y] -> [y]
+sortAroundOn centre y_Px =
+  List.sortBy
+    ( on (aroundWith (V2 one zero) centre) y_Px
+        <> comparing (quadrature centre.v . (.v) . y_Px)
+    )
+
 sortAround ::
   (Ord x, Ring x, Conjugate x) =>
   Point 2 x -> [Point 2 x] -> [Point 2 x]
-sortAround centre =
-  List.sortBy
-    ( aroundWith (V2 one zero) centre
-        <> comparing (quadrature centre.v . (.v))
-    )
+sortAround centre = sortAroundOn centre id
