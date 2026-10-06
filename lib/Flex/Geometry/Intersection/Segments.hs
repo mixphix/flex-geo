@@ -1,5 +1,6 @@
 {-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE ViewPatterns #-}
 
 module Flex.Geometry.Intersection.Segments
   ( ByStart (ByStart, segment)
@@ -216,16 +217,16 @@ groupStarts = \case
     Starts p (segs List1.<| segs') : (groupStarts rest)
   e : es -> e : groupStarts es
 
-splitOn :: (x ~> y) -> y -> [x] -> ([x], [x], [x])
+splitOn :: (x ~> y) -> y -> Set x -> (Set x, Set x, Set x)
 splitOn (OrdArrow x_y) y xs =
   let with o y' = compare y' y == o
-      (l, xs') = List.span (with LT . x_y) xs
-      (m, r) = List.span (with EQ . x_y) xs'
-   in (l, m, r)
+      (l, xs') = List.partition (with LT . x_y) (Set.toList xs)
+      (m, r) = List.partition (with EQ . x_y) xs'
+   in (Set.fromList l, Set.fromList m, Set.fromList r)
 
 sweep ::
   (Ord x, Field x, Conjugate x, Signed x) =>
-  Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
+  Set (Event x) -> Set (Segment 2 x) -> [Crosspoint x]
 sweep queue structure = case Set.minView queue of
   Nothing -> nil
   Just (event, queue') -> handle event queue' structure
@@ -233,16 +234,16 @@ sweep queue structure = case Set.minView queue of
 containing ::
   (Ord x, Field x, Conjugate x, Signed x) =>
   Point 2 x ->
-  [Segment 2 x] ->
-  ([Segment 2 x], [Segment 2 x], [Segment 2 x])
+  Set (Segment 2 x) ->
+  (Set (Segment 2 x), Set (Segment 2 x), Set (Segment 2 x))
 containing p structure =
   let (b, m0, a0) =
         splitOn
           (OrdArrow \seg -> seg.line.yx p.y)
           (pure p.x)
           structure
-      (m1, a1) = List.span ((Just Interior ==) . pointUpon p) a0
-   in (b, m0 <> m1, a1)
+      (m1, a1) = List.span ((Just Interior ==) . pointUpon p) (Set.toList a0)
+   in (b, m0 <> Set.fromList m1, Set.fromList a1)
 
 toStructure ::
   (Ord x, Field x, Conjugate x, Signed x) =>
@@ -282,14 +283,17 @@ app x_y_mz mx my = Flex.do
 handle ::
   forall x.
   (Ord x, Field x, Conjugate x, Signed x) =>
-  Event x -> Set (Event x) -> [Segment 2 x] -> [Crosspoint x]
+  Event x -> Set (Event x) -> Set (Segment 2 x) -> [Crosspoint x]
 handle event queue structure =
   let p = event.point
       starts = case event of
         Starts _ segs -> List1.toList segs
         Crosses _ s0 s1 -> Set.toAscList (Set.fromList [s0, s1])
         _ -> []
-      (before, contains'', after) = containing p structure
+      ( Set.toList -> before
+        , Set.toList -> contains''
+        , Set.toList -> after
+        ) = containing p structure
       (ends, contains') = List.partition ((p ==) . (.end)) contains''
       contains = filter ((p /=) . (.start)) contains'
       new = toStructure p (starts <> contains')
@@ -309,7 +313,7 @@ handle event queue structure =
                 , app (nextEvent p) (pure s1) msegR
                 ]
       queue' = foldr Set.insert queue events
-      structure' = mergeSorted (mergeSorted before new) after
+      structure' = Set.fromList (mergeSorted (mergeSorted before new) after)
    in maybe id (:) xp (sweep queue' structure')
 
 mergeCrosspoints ::
@@ -324,4 +328,4 @@ intersections ::
   f (Segment 2 x) -> Map (Point 2 x) (AtCross x)
 intersections segs =
   let events = Set.fromList (groupStarts (List.sort (foldWith initialize segs)))
-   in mergeCrosspoints (sweep events [])
+   in mergeCrosspoints (sweep events Set.empty)
