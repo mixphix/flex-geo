@@ -197,9 +197,7 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Point n x -> Segment n x -> Maybe (Intersect (Point n x) (Segment n x))
-  intersection p seg = do
-    _ <- pointUpon p seg
-    pure (PointSegmentIntersection p)
+  intersection p seg = pointUpon p seg >> pure (PointSegmentIntersection p)
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x) =>
@@ -210,9 +208,7 @@ instance
     deriving (Eq, Ord, Show)
   intersection ::
     Segment n x -> Point n x -> Maybe (Intersect (Segment n x) (Point n x))
-  intersection seg p = do
-    _ <- pointUpon p seg
-    pure (SegmentPointIntersection p)
+  intersection seg p = pointUpon p seg >> pure (SegmentPointIntersection p)
 
 instance
   (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
@@ -431,12 +427,10 @@ instance
       LineSegmentSegmentIntersection _
         | pointUpon seg.start ray && pointUpon seg.end ray ->
             pure (SegmentRaySegmentIntersection seg)
-        | Just _ <- pointUpon ray.line.through seg ->
-            (pure . SegmentRaySegmentIntersection) Flex.do
-              Segment
-                ray.line.through
-                (largestInDirection ray.line.v seg.start seg.end)
-        | otherwise -> nil
+        | otherwise ->
+            pointUpon ray.line.through seg >> pure do
+              SegmentRaySegmentIntersection
+                (Segment ray.line.through (largestInDirection ray.line.v seg.start seg.end))
 
 instance
   (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>

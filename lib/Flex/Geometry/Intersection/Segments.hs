@@ -8,7 +8,6 @@ module Flex.Geometry.Intersection.Segments
   , AtCross (starts, insides, ends)
   , segmentsAtCross
   , intersections
-  , splitOn
   ) where
 
 import Flex.Geometry.Intersection
