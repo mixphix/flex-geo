@@ -23,7 +23,7 @@ import Flex.Math.Optics
 
 import Data.Bool
 import Data.Enum (Enum (..))
-import Data.Function (const, flip)
+import Data.Function (const, fix, flip)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List1 (data Sole, data (:||))
 import Data.List1 qualified as List1
@@ -281,23 +281,23 @@ convexHull poly =
           (poly ^. polygon)
 
       cleanMiddle :: List1 (Point 2 x) -> List1 (Point 2 x)
-      cleanMiddle h@(_ :|| Sole _) = h
-      cleanMiddle h@(z :|| y :|| x :| rest)
-        | orientation x y z == Clockwise = h
-        | otherwise = cleanMiddle (z :|| x :| rest)
+      cleanMiddle h@(_ :| [_]) = h
+      cleanMiddle h@(z :|| y :|| x :| rest) = case orientation x y z of
+        Clockwise -> h
+        _ -> cleanMiddle (z :|| x :| rest)
       cleanMiddle _ = error "Flex.Geometry.Polygon.cleanMiddle: too few points"
 
       hull'' :: List1 (Point 2 x) -> [Point 2 x] -> List1 (Point 2 x)
-      hull'' h = \case
+      hull'' = fix \rec h -> \case
         [] -> h
-        p : ps -> hull'' (cleanMiddle (p :|| h)) ps
+        p : ps -> rec (cleanMiddle (p :|| h)) ps
 
       hull' :: List1 (Point 2 x) -> List1 (Point 2 x)
       hull' (a :|| b :| pts) = hull'' (b :|| Sole a) pts
       hull' _ = error "Flex.Geometry.Polygon.hull': too few points"
 
-      upper = List1.tail (hull' uxdy)
-      lower = List1.tail (hull' (List1.reverse uxdy))
+      _ :| upper = hull' uxdy
+      _ :| lower = hull' (List1.reverse uxdy)
    in fromMaybe
         (error "Flex.Geometry.Polygon.convexHull: too few points")
         (fromList =<< List1.list1 (lower <> upper))
