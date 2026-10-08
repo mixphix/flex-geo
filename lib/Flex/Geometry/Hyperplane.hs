@@ -87,10 +87,10 @@ pointOnHyperplane ::
   Hyperplane n x -> Point n x
 pointOnHyperplane hy = case uncons hy.equation of
   (a0, a)
-    | a0 == zero -> zero
+    | a0 == zero -> Point zero
     | otherwise -> case ifoldWith (\i ai -> [(i, ai) | ai /= zero]) a of
         [] -> error "Flex.Geometry.Hyperplane.pointOnHyperplane: zero"
-        (i, ai) : _ -> zero & index i .~ (negative a0 / ai)
+        (i, ai) : _ -> Point zero & index i .~ (negative a0 / ai)
 
 hyperplane2 :: (Eq x, Ring x) => Point 2 x -> Point 2 x -> Hyperplane 2 x
 hyperplane2 p q

@@ -51,6 +51,7 @@ library
     Flex.Geometry.Plane
     Flex.Geometry.Point
     Flex.Geometry.Polygon
+    Flex.Geometry.Project
     Flex.Geometry.Sphere
 
     Flex.Graph

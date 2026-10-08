@@ -248,9 +248,9 @@ centroid ::
   forall x.
   (AdditiveAbelian x, Subtraction x x x, Multiplicative x, Division x x x) =>
   Polygon x -> Point 2 x
-centroid poly =
+centroid poly = Point do
   sum
-    [ (p + q) *. (p.x * q.y - q.x * p.y) :: Point 2 x
+    [ (p.v + q.v) *. (p.x * q.y - q.x * p.y) :: V 2 x
     | (p, q) <- poly ^.. outerBoundaryEdges
     ]
     /. (three * doubleSignedArea poly)

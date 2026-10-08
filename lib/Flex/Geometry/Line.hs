@@ -108,7 +108,7 @@ linePointV p v = guard (v /= zero) >> pure (Line p v)
 lineAt ::
   (Addition x x x, Multiplication x x x) =>
   Line n x -> x -> Point n x
-lineAt line t = line.through + Point (t *. line.v)
+lineAt line t = Point (line.through.v + (t *. line.v))
 {-# INLINE lineAt #-}
 
 instance
@@ -201,8 +201,8 @@ instance
   where
   getField :: Segment n x -> Line n x
   getField s = case s.direction of
-    Toward -> Line s.start (s.end - s.start).v
-    Away -> Line s.end (s.start - s.end).v
+    Toward -> Line s.start (s.end -. s.start)
+    Away -> Line s.end (s.start -. s.end)
   {-# INLINE getField #-}
 
 instance

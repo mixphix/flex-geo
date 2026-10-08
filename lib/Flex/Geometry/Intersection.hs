@@ -94,7 +94,7 @@ instance
   where
   pointUpon :: Point n x -> Plane n x -> Bool
   pointUpon a plane =
-    let Point ta = plane.through - a
+    let ta = plane.through -. a
         [w0, w1] = orthogonalize [plane.direction0, plane.direction1]
      in quadrance ta == zero
           || ta == projection w0 ta + projection w1 ta
@@ -487,7 +487,7 @@ instance
   intersection ::
     Line n x -> Sphere n x -> Maybe (Intersect (Line n x) (Sphere n x))
   intersection line sphere = Flex.do
-    let Point cq = sphere.centre - line.through
+    let cq = sphere.centre -. line.through
         ScalarV a = quadrance line.v
         ScalarV h = line.v <•> cq
         ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
@@ -513,7 +513,7 @@ instance
   intersection ::
     Sphere n x -> Line n x -> Maybe (Intersect (Sphere n x) (Line n x))
   intersection sphere line = Flex.do
-    let Point cq = sphere.centre - line.through
+    let cq = sphere.centre -. line.through
         ScalarV a = quadrance line.v
         ScalarV h = line.v <•> cq
         ScalarV c = quadrance cq - join (*) (ScalarV sphere.radius)
@@ -769,7 +769,7 @@ instance
   intersection ::
     Plane n x -> Plane n x -> Maybe (Intersect (Plane n x) (Plane n x))
   intersection plane0 plane1 = Flex.do
-    let Point tt = plane0.through - plane1.through
+    let tt = plane0.through -. plane1.through
         tt' = projection plane0.direction0 tt + projection plane0.direction1 tt
         dm =
           projection plane0.direction0 plane1.direction0

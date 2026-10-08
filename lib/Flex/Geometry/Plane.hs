@@ -63,10 +63,10 @@ planePointVV through direction0 direction1 = do
 planeAt ::
   (Addition x x x, Multiplication x x x) =>
   Plane n x -> x -> x -> Point n x
-planeAt plane lambda mu =
-  plane.through
-    + Point (lambda *. plane.direction0)
-    + Point (mu *. plane.direction1)
+planeAt plane lambda mu = Point do
+  plane.through.v
+    + lambda *. plane.direction0
+    + mu *. plane.direction1
 {-# INLINE planeAt #-}
 
 instance
