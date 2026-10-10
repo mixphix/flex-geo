@@ -1,3 +1,4 @@
+{-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-duplicate-exports #-}
@@ -45,7 +46,7 @@ import GHC.Records
 import GHC.TypeNats
 import Text.Show (Show)
 
-class PointUpon geo n x where
+class PointUpon geo n x | geo -> n x where
   type Upon geo :: Type
   type Upon geo = Bool
   pointUpon :: Point n x -> geo -> Upon geo
