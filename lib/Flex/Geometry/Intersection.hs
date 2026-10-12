@@ -52,16 +52,14 @@ class PointUpon geo n x | geo -> n x where
   pointUpon :: Point n x -> geo -> Upon geo
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   PointUpon (Line n x) n x
   where
   pointUpon :: Point n x -> Line n x -> Bool
-  pointUpon a line =
-    a == line.through
-      || zero `List.elem` orthogonalize [line.through -. a, line.v]
+  pointUpon a line = dependent (line.through -. a) line.v
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   PointUpon (Ray n x) n x
   where
   pointUpon :: Point n x -> Ray n x -> Bool
@@ -77,7 +75,7 @@ data UponSegment
   deriving (Eq, Ord, Show)
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Ring x, Conjugate x, Signed x) =>
   PointUpon (Segment n x) n x
   where
   type Upon (Segment n x) = Maybe UponSegment
@@ -154,7 +152,7 @@ class Intersection geo geo' where
   intersection :: geo -> geo' -> Maybe (Intersect geo geo')
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   Intersection (Point n x) (Line n x)
   where
   newtype Intersect (Point n x) (Line n x)
@@ -166,7 +164,7 @@ instance
     guard (pointUpon p line) >> pure (PointLineIntersection p)
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x) =>
   Intersection (Line n x) (Point n x)
   where
   newtype Intersect (Line n x) (Point n x)
@@ -178,7 +176,7 @@ instance
     guard (pointUpon p line) >> pure (LinePointIntersection p)
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
+  (KnownNat n, Ord x, Ring x, Conjugate x, Signed x) =>
   Intersection (Point n x) (Ray n x)
   where
   newtype Intersect (Point n x) (Ray n x)
@@ -190,7 +188,7 @@ instance
     guard (pointUpon p q) >> pure (PointRayIntersection p)
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Ring x, Conjugate x, Signed x) =>
   Intersection (Point n x) (Segment n x)
   where
   newtype Intersect (Point n x) (Segment n x)
@@ -201,7 +199,7 @@ instance
   intersection p seg = pointUpon p seg >> pure (PointSegmentIntersection p)
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Ring x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Point n x)
   where
   newtype Intersect (Segment n x) (Point n x)
@@ -529,7 +527,7 @@ instance
         SphereLineTwoPointIntersection (line.at rt1) (line.at rt2)
 
 instance
-  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Sphere n x)
   where
   data Intersect (Segment n x) (Sphere n x)
@@ -554,7 +552,7 @@ instance
         | otherwise -> nil
 
 instance
-  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x, Signed x) =>
   Intersection (Sphere n x) (Segment n x)
   where
   data Intersect (Sphere n x) (Segment n x)
@@ -634,7 +632,7 @@ instance
       LineSphereTangentIntersection p -> pure (BallLineTangentIntersection p)
 
 instance
-  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Ball n x)
   where
   data Intersect (Segment n x) (Ball n x)
@@ -656,7 +654,7 @@ instance
         pointUpon p seg0 >> pure (SegmentBallTangentIntersection p)
 
 instance
-  (KnownNat n, Ord x, Field x, Root x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Root x, Conjugate x, Signed x) =>
   Intersection (Ball n x) (Segment n x)
   where
   data Intersect (Ball n x) (Segment n x)
@@ -678,7 +676,7 @@ instance
         pointUpon p seg0 >> pure (BallSegmentTangentIntersection p)
 
 instance
-  (KnownNat n, Eq x, Field x, Conjugate x) =>
+  (KnownNat n, Eq x, Field x, Conjugate x, Signed x) =>
   Intersection (Point n x) (Plane n x)
   where
   data Intersect (Point n x) (Plane n x)
@@ -743,7 +741,7 @@ instance
               pure (LinePlanePointIntersection (line.at (x ! 0)))
 
 instance
-  (KnownNat n, Ord x, Field x, Conjugate x) =>
+  (KnownNat n, Ord x, Field x, Conjugate x, Signed x) =>
   Intersection (Segment n x) (Plane n x)
   where
   data Intersect (Segment n x) (Plane n x)
