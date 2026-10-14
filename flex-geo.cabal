@@ -45,6 +45,7 @@ library
     Flex.Geometry.HalfSpace
     Flex.Geometry.Hyperplane
     Flex.Geometry.Intersection
+    Flex.Geometry.Intersection.Conformal
     Flex.Geometry.Intersection.Segments
     Flex.Geometry.Line
     Flex.Geometry.Orientation
