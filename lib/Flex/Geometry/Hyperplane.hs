@@ -14,8 +14,8 @@ module Flex.Geometry.Hyperplane
 import Flex.Geometry.Point
 import Flex.Math
 import Flex.Math.LieBracket
-import Flex.Math.Matrix
 import Flex.Math.Optics
+import Flex.Math.Vector
 
 import Data.Bool
 import Data.Enum (Enum (..))

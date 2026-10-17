@@ -18,8 +18,8 @@ import Flex.Geometry.Point
 import Flex.Graph
 import Flex.Math
 import Flex.Math.Category
-import Flex.Math.Matrix qualified as Matrix
 import Flex.Math.Optics
+import Flex.Math.Vector qualified as Vector
 
 import Data.Bool
 import Data.Enum (Enum (..))
@@ -35,20 +35,26 @@ import GHC.Err (error, undefined)
 import GHC.TypeNats
 import Text.Show (Show)
 
-data Polygon x = forall n. (KnownNat n, 2 < n) => Polygon (V n (Point 2 x))
+data Polygon x
+  = forall n. (KnownNat n, 2 < n, 1 <= n, 1 + (n - 1) ~ n) => Polygon (V n (Point 2 x))
 deriving instance (Show x) => Show (Polygon x)
 
 fromList :: List1 (Point 2 x) -> Maybe (Polygon x)
 fromList pts = withSomeSNat (length pts) \(SNat :: SNat n) ->
-  case cmpNat (Proxy @2) (Proxy @n) of
-    LTI -> Just do (polygon .~ pts) (Polygon (undefined :: V n x))
+  case cmpNat (Proxy @1) (Proxy @n) of
+    LTI -> case cmpNat (Proxy @2) (Proxy @n) of
+      LTI -> case cmpNat (Proxy @(1 + (n - 1))) (Proxy @n) of
+        EQI -> Just do (polygon .~ pts) (Polygon (undefined :: V n x))
+        _ -> Nothing
+      _ -> Nothing
     _ -> Nothing
 
-polygon :: Lens (Polygon x) (Polygon y) (List1 (Point 2 x)) (List1 (Point 2 y))
+polygon ::
+  Lens (Polygon x) (Polygon y) (List1 (Point 2 x)) (List1 (Point 2 y))
 polygon =
   lens
     (\(Polygon v) -> toList1Of components v)
-    ( \(Polygon (_ :: V n x)) xs -> case Matrix.fromList @n (List1.toList xs) of
+    ( \(Polygon (_ :: V n x)) xs -> case Vector.fromList @n (List1.toList xs) of
         Nothing -> error "Flex.Geometry.Polygon.polygon: wrong length"
         Just v -> Polygon v
     )
@@ -60,9 +66,7 @@ instance (Ord x) => Eq (Polygon x) where
       EQI -> case cmpNat (Proxy @((n - 1) + 1)) (Proxy @n) of
         EQI -> case cmpNat (Proxy @1) (Proxy @n) of
           LTI -> case cmpNat (Proxy @(1 + (n - 1))) (Proxy @n) of
-            EQI -> Matrix.shifted @(m - 1) m n || Matrix.shifted @(m - 1) m (Matrix.reverse n)
-            _ -> False
-          _ -> False
+            EQI -> Vector.shifted @(m - 1) m n || Vector.shifted @(m - 1) m (Vector.reverse n)
         _ -> False
       _ -> False
 
@@ -236,7 +240,7 @@ instance OuterBoundary (Polygon x) where
   outerBoundary = conjoined (polygon . traversed1) (polygon . traversed1)
   outerBoundaryVertexAt :: Natural -> IxGetter Natural (Polygon x) (Point 2 x)
   outerBoundaryVertexAt i pxfx (Polygon v) =
-    morphism (Polygon . flip (Matrix.setV i) v) (ixed pxfx i (v ! i))
+    morphism (Polygon . flip (Vector.setV i) v) (ixed pxfx i (v ! i))
 
 doubleSignedArea ::
   (AdditiveAbelian x, Subtraction x x x, Multiplication x x x) =>

@@ -10,16 +10,18 @@ where
 
 import Flex.Math
 import Flex.Math.Category
-import Flex.Math.Matrix (setV)
 import Flex.Math.Optics
+import Flex.Math.Vector (setV)
 
 import Data.Finite (Finite)
 import Data.Foldable qualified as Data
 import Data.Functor qualified as Data
 import Data.Kind (Type)
 import Data.Traversable qualified as Data
+import Data.Type.Equality (type (~))
 import Data.Type.Ord
 import GHC.Records (HasField (getField))
+import GHC.TypeNats
 import Text.Show (Show)
 
 type Point :: Natural -> Type -> Type
@@ -49,11 +51,11 @@ instance (KnownNat n) => Traversals (->) (->) (Point n) where
   traverse :: (Applicative g) => (x -> g y) -> Point n x -> g (Point n y)
   traverse x_gy (Point v) = morphism Point (traverse x_gy v)
   {-# INLINE traverse #-}
-instance (KnownNat n) => Folds1 (->) (->) (Point n) where
+instance (KnownNat n, 1 <= n, 1 + (n - 1) ~ n) => Folds1 (->) (->) (Point n) where
   foldWith1 :: (Semigroup z) => (x -> z) -> Point n x -> z
   foldWith1 x_z (Point v) = foldWith1 x_z v
   {-# INLINE foldWith1 #-}
-instance (KnownNat n) => Traversals1 (->) (->) (Point n) where
+instance (KnownNat n, 1 <= n, 1 + (n - 1) ~ n) => Traversals1 (->) (->) (Point n) where
   traverse1 :: (Apply g) => (x -> g y) -> Point n x -> g (Point n y)
   traverse1 x_gy (Point v) = morphism Point (traverse1 x_gy v)
   {-# INLINE traverse1 #-}
@@ -70,11 +72,11 @@ instance (KnownNat n) => Traversals (Ix Natural) (->) (Point n) where
   traverse :: (Applicative g) => Ix Natural x (g y) -> Point n x -> g (Point n y)
   traverse (Ix i_x_gy) (Point v) = morphism Point (traverse (Ix i_x_gy) v)
   {-# INLINE traverse #-}
-instance (KnownNat n) => Folds1 (Ix Natural) (->) (Point n) where
+instance (KnownNat n, 1 <= n, 1 + (n - 1) ~ n) => Folds1 (Ix Natural) (->) (Point n) where
   foldWith1 :: (Semigroup z) => Ix Natural x (z) -> Point n x -> z
   foldWith1 (Ix i_x_z) (Point v) = foldWith1 (Ix i_x_z) v
   {-# INLINE foldWith1 #-}
-instance (KnownNat n) => Traversals1 (Ix Natural) (->) (Point n) where
+instance (KnownNat n, 1 <= n, 1 + (n - 1) ~ n) => Traversals1 (Ix Natural) (->) (Point n) where
   traverse1 :: (Apply g) => Ix Natural x (g y) -> Point n x -> g (Point n y)
   traverse1 (Ix i_x_gy) (Point v) = morphism Point (traverse1 (Ix i_x_gy) v)
   {-# INLINE traverse1 #-}

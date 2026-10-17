@@ -27,6 +27,7 @@ import Flex.Math.Category qualified as Flex
 import Flex.Math.LieBracket
 import Flex.Math.Matrix
 import Flex.Math.Optics
+import Flex.Math.Vector
 
 import Data.Bool
 import Data.Either
