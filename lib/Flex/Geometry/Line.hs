@@ -167,14 +167,11 @@ pattern Segment p q <- (endpoints -> [p, q])
 
 instance (KnownNat n, Ord x, Show x) => Show (Segment n x) where
   showsPrec :: Int -> Segment n x -> ShowS
-  showsPrec prec (Segment p q) =
-    showParen
-      (prec > 10)
-      ( showString "Segment "
-          . showsPrec 11 p
-          . showString " "
-          . showsPrec 11 q
-      )
+  showsPrec prec (Segment p q) = showParen (prec > 10) do
+    showString "Segment "
+      . showsPrec 11 p
+      . showString " "
+      . showsPrec 11 q
   {-# INLINE showsPrec #-}
 
 _direction :: Lens' (Segment n x) Direction
