@@ -3,7 +3,6 @@
 module Flex.Geometry.Point
   ( Point (Point, v)
   , pointlike
-  , Scalar (..)
   , lerp
   )
 where
