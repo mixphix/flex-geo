@@ -42,6 +42,9 @@ module Flex.Geometry.Algebra.Conformal
   , dilate
   , transvert
   , midpoint
+  --
+  , plusminus
+  , origininfinity
   ) where
 
 import Flex.Math.Category
@@ -90,39 +93,85 @@ scalarMultiple (Conformal u) (Conformal v) = fromMaybe False do
   pure do
     scalar (one / ux) * (Conformal u) == scalar (one / vx) * (Conformal v)
 
-instance
+plusminus ::
   (KnownNat n, Eq x, Ring x, Conjugate x, Signed x, Show x) =>
+  Int -> Conformal n x -> ShowS
+plusminus pr u0 =
+  let basis = List.subsequences pseud
+      u1 =
+        [ signPart . bladePart
+        | bv <- basis
+        , let u = u0 ! bv
+              signPart = case sign u of
+                Negative -> showString " - " . showsPrec 11 (negative u)
+                Unsigned
+                  | u0 == zero && List.null bv -> showString "0"
+                  | otherwise -> showString ""
+                Positive -> showString " + " . showsPrec 11 u
+              Endo bladePart = flip foldWith bv \f -> Endo do
+                morphism (from @_ @Natural) f & \case
+                  South -> case sign u of
+                    Negative -> showString "e-"
+                    Unsigned -> id
+                    Positive -> showString "e-"
+                  Meridian n -> case sign u of
+                    Negative -> showString "e" . shows (n + 1)
+                    Unsigned -> id
+                    Positive -> showString "e" . shows (n + 1)
+                  North -> case sign u of
+                    Negative -> showString "e+"
+                    Unsigned -> id
+                    Positive -> showString "e+"
+        ]
+   in showParen (pr > 10) (foldr (.) id u1)
+
+origininfinity ::
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x, Division x x x, Show x) =>
+  Int -> Conformal n x -> ShowS
+origininfinity pr u0 =
+  let basis = List.subsequences pseud
+
+      reciprocalVector = \case
+        South -> negative (infinity one)
+        Meridian k -> Conformal (Map.singleton [Meridian k] one)
+        North -> negative (origin one)
+
+      reciprocalBlade =
+        foldr wedge (scalar one)
+          . List.reverse
+          . List.map reciprocalVector
+
+      coefficient blades = maybe zero id do
+        ungrade0 (u0 `dot` reciprocalBlade blades)
+
+      u1 =
+        [ signPart . bladePart
+        | bv <- basis
+        , let c = coefficient bv
+              signPart =
+                case sign c of
+                  Negative ->
+                    showString " - " . showsPrec 11 (negative c)
+                  Unsigned ->
+                    showString ""
+                  Positive ->
+                    showString " + " . showsPrec 11 c
+              Endo bladePart = flip foldWith bv \blade -> Endo case blade of
+                South -> showString "e_o"
+                Meridian k -> showString "e" . shows (from @_ @Integer k + 1)
+                North -> showString "e_∞"
+        , c /= zero
+        ]
+   in if u0 == zero
+        then showParen (pr > 10) (showString "0")
+        else showParen (pr > 10) (foldr (.) id u1)
+
+instance
+  (KnownNat n, Eq x, Ring x, Conjugate x, Signed x, Division x x x, Show x) =>
   Show (Conformal n x)
   where
   showsPrec :: Int -> Conformal n x -> ShowS
-  showsPrec pr u0 =
-    let basis = List.subsequences pseud
-        u1 =
-          [ s . es
-          | bv <- basis
-          , let u = u0 ! bv
-                s = case sign u of
-                  Negative -> showString " - " . showsPrec 11 (negative u)
-                  Unsigned
-                    | u0 == zero && List.null bv -> showString "0"
-                    | otherwise -> showString ""
-                  Positive -> showString " + " . showsPrec 11 u
-                Endo es = flip foldWith bv \f -> Endo do
-                  morphism (from @_ @Natural) f & \case
-                    South -> case sign u of
-                      Negative -> showString "e-"
-                      Unsigned -> id
-                      Positive -> showString "e-"
-                    Meridian n -> case sign u of
-                      Negative -> showString "e" . shows (n + 1)
-                      Unsigned -> id
-                      Positive -> showString "e" . shows (n + 1)
-                    North -> case sign u of
-                      Negative -> showString "e+"
-                      Unsigned -> id
-                      Positive -> showString "e+"
-          ]
-     in showParen (pr > 10) (foldr (.) id u1)
+  showsPrec = origininfinity
 
 instance Morphisms (->) (->) (Conformal n) where
   morphism :: (x -> y) -> Conformal n x -> Conformal n y
