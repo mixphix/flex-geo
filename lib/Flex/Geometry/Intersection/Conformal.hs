@@ -12,6 +12,7 @@ module Flex.Geometry.Intersection.Conformal
   , Intersect (..)
   ) where
 
+import Flex.Geometry.Algebra.Conformal
 import Flex.Geometry.HalfSpace
 import Flex.Geometry.Hyperplane (Hyperplane, pointOnHyperplane)
 import Flex.Geometry.Line
@@ -32,7 +33,6 @@ import Flex.Geometry.Point (Point (..))
 import Flex.Geometry.Sphere (Ball (Ball), Sphere)
 import Flex.Geometry.Sphere qualified as Sphere
 import Flex.Math
-import Flex.Math.Algebra.Geometric.Conformal
 import Flex.Math.Category
 import Flex.Math.Category qualified as Flex
 

@@ -40,6 +40,8 @@ library
 
   exposed-modules:
     Flex.Geometry
+    Flex.Geometry.Algebra
+    Flex.Geometry.Algebra.Conformal
     Flex.Geometry.Braid
     Flex.Geometry.Components
     Flex.Geometry.HalfSpace
